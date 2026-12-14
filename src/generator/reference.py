@@ -22,12 +22,10 @@ def build_locations(cfg: Config) -> pd.DataFrame:
 
 
 def build_departments(cfg: Config) -> pd.DataFrame:
-    """Departments that exist at some point of the period 
-    (departments closed before it are skipped).
+    """Departments that exist at some point of the period (departments closed before it are skipped).
 
-    modified_at is the date of the last change of the record: creation, 
-    or the closing update the day after `valid_to`. 
-    This is what the incremental load uses to detect changed rows.
+    modified_at is the date of the last change of the record: creation, or the closing update the day after
+    `valid_to`. This is what the incremental load uses to detect changed rows.
     """
     rows = []
     for dep in cfg.organization["departments"]:

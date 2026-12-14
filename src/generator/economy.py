@@ -36,8 +36,7 @@ def band_price_year(cfg: Config) -> int:
 def market_index(cfg: Config, year: int) -> float:
     """Price level for new hires in `year`, relative to the band price level.
 
-    Hires in the band price year are at band level (index 1.0); 
-    every later year compounds its market raise.
+    Hires in the band price year are at band level (index 1.0); every later year compounds its market raise.
     """
     index = 1.0
     for y in range(band_price_year(cfg) + 1, year + 1):

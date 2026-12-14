@@ -1,7 +1,6 @@
 """Loading and merging of the YAML configuration used by the generator.
 
-A *profile* (full / ci) overrides sections of parameters.yml. 
-All other files are profile independent.
+A *profile* (full / ci) overrides sections of parameters.yml. All other files are profile independent.
 """
 
 from __future__ import annotations
@@ -22,8 +21,7 @@ class ConfigError(ValueError):
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    """Return `base` with `override` merged in recursively (override wins). 
-        Inputs are not mutated."""
+    """Return `base` with `override` merged in recursively (override wins). Inputs are not mutated."""
     result = copy.deepcopy(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(result.get(key), dict):
@@ -67,8 +65,7 @@ class Config:
 
     @property
     def calendar_end(self) -> date:
-        """Calendar covers whole years so that full-year budget 
-            and forecast have dates to attach to."""
+        """Calendar covers whole years so that full-year budget and forecast have dates to attach to."""
         return date(self.cutoff_date.year, 12, 31)
 
     @property

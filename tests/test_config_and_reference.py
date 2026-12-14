@@ -26,9 +26,7 @@ def test_profile_overrides_period_and_workforce():
     assert full.start_date == date(2022, 1, 1) and full.cutoff_date == date(2026, 11, 30)
     assert ci.start_date == date(2024, 1, 1) and ci.cutoff_date == date(2025, 6, 30)
     assert ci.params["workforce"]["opening_headcount"] == 80
-    assert (
-        ci.params["payroll"]["employer_contribution_rate"] == 0.2048
-    )  # untouched sections survive the merge
+    assert ci.params["payroll"]["employer_contribution_rate"] == 0.2048  # untouched sections survive the merge
 
 
 def test_employer_rate_components_sum_to_parameter():

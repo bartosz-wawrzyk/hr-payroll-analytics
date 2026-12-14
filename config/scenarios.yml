@@ -41,7 +41,8 @@ scenarios:
     type: reorganization
     date: 2024-07-01
     create_department: CSU
-    move_from: {SAL: 25, CSP: 35}        # employees moved; about 60 in total
+    move_from: {SAL: 25, CSP: 35}        # employees moved at reference_headcount; about 60 in total
+    reference_headcount: 800             # counts are scaled by opening_headcount / reference_headcount
 
   S07:
     name: Overtime surge - Customer Support
@@ -94,7 +95,8 @@ scenarios:
     departments: [PRD]
     start: 2024-01-01
     end: 2024-12-31
-    target_overrun_range: [0.08, 0.12]   # share of budget, reached via unplanned hires and overtime
+    extra_hires_share: 0.07              # unplanned hires, share of department headcount at window start
+    target_overrun_range: [0.08, 0.12]   # cost overrun vs budget that stage 2.4 must reproduce (hires + overtime)
 
   S14:
     name: Budget overrun - IT hiring above plan

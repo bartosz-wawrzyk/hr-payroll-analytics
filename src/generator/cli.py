@@ -2,9 +2,9 @@
 
     python -m src.generator.cli --profile ci
 
-Stage 2.2 exports the reference datasets (locations, departments, positions, calendar) 
-and prints a verification
-report. Later stages extend `build_datasets` with employees, payroll, attendance, etc.
+Exports the generated source datasets and prints a verification report. Implemented so far: reference data
+(2.2) and the workforce - employees, employment, salary history, terminations (2.3). Payroll, attendance,
+absences and budget follow in 2.4, controlled defects in 2.5.
 """
 
 from __future__ import annotations
@@ -21,6 +21,9 @@ from src.generator.config import Config, ConfigError, load_config
 from src.generator.dates import build_calendar
 from src.generator.io import write_csv
 from src.generator.reference import build_departments, build_locations, build_positions
+from src.generator.scenario_log import build_scenario_log
+from src.generator.workforce import simulate_workforce
+from src.generator.workforce_checks import check_workforce, workforce_summary
 
 DEFAULT_OUT = Path("data/raw")
 
@@ -31,6 +34,7 @@ def build_datasets(cfg: Config) -> dict[str, pd.DataFrame]:
         "departments": build_departments(cfg),
         "positions": build_positions(cfg),
         "calendar": build_calendar(cfg),
+        **simulate_workforce(cfg),
     }
 
 
@@ -45,9 +49,7 @@ def _line(ok: bool, text: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="HR & Payroll synthetic data generator")
     parser.add_argument("--profile", default="full", help="full | ci (see config/parameters.yml)")
-    parser.add_argument(
-        "--out", type=Path, default=None, help=f"output directory (default {DEFAULT_OUT}/<profile>)"
-    )
+    parser.add_argument("--out", type=Path, default=None, help=f"output directory (default {DEFAULT_OUT}/<profile>)")
     args = parser.parse_args(argv)
 
     try:
@@ -68,23 +70,20 @@ def main(argv: list[str] | None = None) -> int:
 
     headroom = zus_cap_headroom(cfg)
     tight = headroom.loc[headroom["headroom_pct"].idxmin()]
-    print(
-        f"  [info] tightest ZUS-cap margin: "
-        f"{tight['headroom_pct']}% ({tight['position_id']}, {int(tight['year'])})"
-    )
+    print(f"  [info] tightest ZUS-cap margin: {tight['headroom_pct']}% ({tight['position_id']}, {int(tight['year'])})")
     pressured = minimum_wage_pressure(cfg, cfg.cutoff_date.year)
-    print(
-        f"  [info] positions lifted to minimum wage in "
-        f"{cfg.cutoff_date.year}: {', '.join(pressured) or 'none'}"
-    )
+    print(f"  [info] positions lifted to minimum wage in {cfg.cutoff_date.year}: {', '.join(pressured) or 'none'}")
 
-    print("\n2. Reference datasets")
+    print("\n2. Datasets")
     datasets = build_datasets(cfg)
     hashes = export(datasets, out_dir)
+    scenario_log = build_scenario_log(cfg)
+    hashes["scenario_log"] = write_csv(scenario_log, out_dir / "ground_truth" / "scenario_log.csv")
     with tempfile.TemporaryDirectory() as tmp:  # same input must give byte-identical files
         rehash = export(build_datasets(cfg), Path(tmp))
-    for name, df in datasets.items():
-        print(f"  {name + '.csv':<17}{len(df):>7,} rows   sha256 {hashes[name][:12]}")
+        rehash["scenario_log"] = write_csv(build_scenario_log(cfg), Path(tmp) / "ground_truth" / "scenario_log.csv")
+    for name, df in {**datasets, "scenario_log": scenario_log}.items():
+        print(f"  {name + '.csv':<22}{len(df):>8,} rows   sha256 {hashes[name][:12]}")
     deterministic = hashes == rehash
     print(_line(deterministic, "deterministic: second build is byte-identical"))
     failures += not deterministic
@@ -93,7 +92,14 @@ def main(argv: list[str] | None = None) -> int:
     cal = datasets["calendar"]
     per_year = cal[cal["is_working_day"]].groupby("year").size()
     print("  " + "   ".join(f"{year}: {days}" for year, days in per_year.items()))
-    print(f"  output directory: {out_dir.resolve()}")
+
+    print("\n4. Workforce")
+    for check in check_workforce(cfg, datasets):
+        print(_line(check.ok, f"{check.name}" + (f" ({check.detail})" if check.detail else "")))
+        failures += not check.ok
+    print()
+    print("  " + workforce_summary(cfg, datasets).to_string(index=False).replace("\n", "\n  "))
+    print(f"\n  output directory: {out_dir.resolve()}")
 
     print(f"\nResult: {'PASSED' if failures == 0 else f'{failures} FAILED'}")
     return 0 if failures == 0 else 1

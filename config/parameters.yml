@@ -24,11 +24,40 @@ compensation:
   bonus_max_quarter_factor: 1.3          # strongest payout factor in scenarios.yml (S04)
   bonus_max_performance_factor: 1.2
   raise_max_performance_multiplier: 1.5  # market raise x performance factor never exceeds this
-  hire_salary_noise: 0.05                # relative noise around band midpoint, clipped to band
+  hire_salary_position_noise: 0.15       # sd of the position inside the band (0 = band minimum, 1 = maximum)
+  hire_salary_performance_weight: 0.12   # shift of that position per unit of performance score
+  seniority_pay_premium_per_year: 0.012  # opening employees: pay premium per year of tenure ...
+  seniority_pay_premium_max_years: 10    # ... counted up to this many years
+  raise_performance_sensitivity: 0.25    # raise multiplier = 1 + sensitivity x performance, clipped to [0.5, 1.5]
 
 workforce:
-  fte_values: {1.0: 0.90, 0.75: 0.05, 0.5: 0.05}   # value: share of employees
+  fte_values: {1.0: 0.90, 0.75: 0.05, 0.5: 0.05}   # value: share of employees; grade >= 5 and heads are always 1.0
   probation_months: 3
+  max_monthly_hires_share: 0.04    # hiring cap per month, as a share of current headcount
+  population:
+    opening_mean_tenure_years: 4.5
+    opening_max_tenure_years: 25
+    opening_fixed_term_share: 0.06
+    hire_age_mean: 31
+    hire_age_sd: 7
+  attrition:                       # annual rates per employee before factors
+    voluntary_annual: 0.055
+    involuntary_annual: 0.03
+    performance_sensitivity: 0.6   # involuntary hazard x exp(-sensitivity x performance)
+    tenure_factors: [[1, 2.0], [2, 1.4], [5, 0.9], [999, 0.6]]   # [upper tenure bound in years, factor]
+    grade_factors: {1: 1.3, 2: 1.3, 3: 1.0, 4: 1.0, 5: 0.7, 6: 0.7, 7: 0.5, 8: 0.5}
+    voluntary_reasons: {RESIGNATION: 0.8, MUTUAL_AGREEMENT: 0.2}
+    involuntary_reasons: {PERFORMANCE: 0.5, DISCIPLINARY: 0.2, REDUNDANCY: 0.3}
+    retirement: {from_age: 60, monthly_hazard: 0.015, mandatory_age: 65}
+  contracts:
+    probation_to_permanent_share: 0.75  # remainder moves to a fixed-term contract
+    fixed_term_months: 12
+    fixed_term_conversion_share: 0.6    # remainder expires (involuntary, CONTRACT_EXPIRY)
+  career:                          # annual probabilities per eligible employee
+    promotion_annual: 0.04
+    promotion_raise_range: [0.08, 0.15]
+    transfer_annual: 0.02
+    fte_change_annual: 0.015
 
 defects:
   rate: 0.005                      # share of rows per defect code (see docs/04_source_data_spec.md)

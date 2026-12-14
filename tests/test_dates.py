@@ -27,9 +27,7 @@ def test_easter_sunday(year, expected):
     assert easter_sunday(year) == expected
 
 
-@pytest.mark.parametrize(
-    ("year", "days"), [(2022, 251), (2023, 250), (2024, 251), (2025, 249), (2026, 251)]
-)
+@pytest.mark.parametrize(("year", "days"), [(2022, 251), (2023, 250), (2024, 251), (2025, 249), (2026, 251)])
 def test_annual_working_days_match_official_norm(calendar, year, days):
     # Includes the day off in lieu of holidays that fall on Saturday and Christmas Eve from 2025.
     assert int(calendar[(calendar["year"] == year) & calendar["is_working_day"]].shape[0]) == days

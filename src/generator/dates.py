@@ -41,10 +41,9 @@ def public_holidays(year: int, rules: dict[str, Any]) -> dict[date, str]:
 def _in_lieu_day(holiday: date, blocked: set[date]) -> date:
     """Day off given for a holiday that falls on Saturday.
 
-    Polish law lowers the working-time norm of the month in which the holiday falls, 
-    so the replacement day is placed inside the same month: the nearest earlier free weekday, 
-    otherwise the nearest later one. The employer's real choice is arbitrary; 
-    this deterministic rule reproduces the official monthly norms.
+    Polish law lowers the working-time norm of the month in which the holiday falls, so the replacement day
+    is placed inside the same month: the nearest earlier free weekday, otherwise the nearest later one.
+    The employer's real choice is arbitrary; this deterministic rule reproduces the official monthly norms.
     """
     for step in (-1, 1):
         day = holiday + timedelta(days=step)

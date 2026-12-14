@@ -28,10 +28,9 @@ class Check:
 def zus_cap_headroom(cfg: Config) -> pd.DataFrame:
     """Worst-case annual gross of each position per year compared with the ZUS annual cap.
 
-    Worst case = band maximum, raised every year by the market raise x maximum performance 
-    multiplier, with the maximum seniority allowance and the maximum bonus. 
-    If this stays below the cap, ignoring the cap in the cost model is exact. 
-    The generator re-checks every real employee-year at runtime (stage 2.4).
+    Worst case = band maximum, raised every year by the market raise x maximum performance multiplier,
+    with the maximum seniority allowance and the maximum bonus. If this stays below the cap, ignoring the cap in
+    the cost model is exact. The generator re-checks every real employee-year at runtime (stage 2.4).
     """
     comp = cfg.params["compensation"]
     pay = cfg.params["payroll"]
@@ -70,11 +69,7 @@ def run_config_checks(cfg: Config) -> list[Check]:
 
     # --- period -----------------------------------------------------------------------------------
     last_day = std_calendar.monthrange(cfg.cutoff_date.year, cfg.cutoff_date.month)[1]
-    add(
-        "period: start < cutoff",
-        cfg.start_date < cfg.cutoff_date,
-        f"{cfg.start_date} -> {cfg.cutoff_date}",
-    )
+    add("period: start < cutoff", cfg.start_date < cfg.cutoff_date, f"{cfg.start_date} -> {cfg.cutoff_date}")
     add("period: cutoff is a month end", cfg.cutoff_date.day == last_day, str(cfg.cutoff_date))
     add("period: start is a month start", cfg.start_date.day == 1, str(cfg.start_date))
 
@@ -89,13 +84,9 @@ def run_config_checks(cfg: Config) -> list[Check]:
     # --- organization -----------------------------------------------------------------------------
     pos_ids = [p["id"] for p in org["positions"]]
     add("positions: unique ids", len(pos_ids) == len(set(pos_ids)), f"{len(pos_ids)} positions")
-    add(
-        "positions: band_min < band_max", all(p["band"][0] < p["band"][1] for p in org["positions"])
-    )
+    add("positions: band_min < band_max", all(p["band"][0] < p["band"][1] for p in org["positions"]))
     bad_refs = [
-        p["id"]
-        for p in org["positions"]
-        if p["departments"] != "all" and not set(p["departments"]) <= dep_codes
+        p["id"] for p in org["positions"] if p["departments"] != "all" and not set(p["departments"]) <= dep_codes
     ]
     add("positions: department codes exist", not bad_refs, ", ".join(bad_refs))
     loc_ids = {x["id"] for x in org["locations"]}
@@ -107,8 +98,7 @@ def run_config_checks(cfg: Config) -> list[Check]:
         if sum(
             1
             for p in org["positions"]
-            if "per_department" not in p
-            and (p["departments"] == "all" or d["code"] in p["departments"])
+            if "per_department" not in p and (p["departments"] == "all" or d["code"] in p["departments"])
         )
         < 3
     ]
@@ -122,15 +112,9 @@ def run_config_checks(cfg: Config) -> list[Check]:
                 scenario_problems.append(f"{sid}: unknown department {code}")
         if "start" in sc and sc["start"] > sc["end"]:
             scenario_problems.append(f"{sid}: start after end")
-    add(
-        "scenarios: references and windows valid",
-        not scenario_problems,
-        "; ".join(scenario_problems),
-    )
+    add("scenarios: references and windows valid", not scenario_problems, "; ".join(scenario_problems))
     raise_years = range(band_price_year(cfg), cfg.cutoff_date.year + 1)
-    missing_raise = [
-        y for y in raise_years if y not in cfg.scenarios["scenarios"]["S03"]["raise_by_year"]
-    ]
+    missing_raise = [y for y in raise_years if y not in cfg.scenarios["scenarios"]["S03"]["raise_by_year"]]
     add("scenarios: raise defined for every year", not missing_raise, str(missing_raise))
 
     # --- statutory --------------------------------------------------------------------------------
@@ -154,8 +138,7 @@ def run_config_checks(cfg: Config) -> list[Check]:
 def minimum_wage_pressure(cfg: Config, year: int) -> list[str]:
     """Positions whose band minimum, at the hire price level of `year`, is below the minimum wage.
 
-    Informational: the generator lifts such salaries to the minimum wage (x FTE), 
-    which compresses the low end.
+    Informational: the generator lifts such salaries to the minimum wage (x FTE), which compresses the low end.
     """
     level = market_index(cfg, year)
     floor = minimum_wage_on(cfg, date(year, 12, 31))
