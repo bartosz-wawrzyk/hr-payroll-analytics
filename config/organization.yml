@@ -1,0 +1,69 @@
+# Reference data and baseline behaviour of the fictional company.
+# *_factor values multiply baseline rates of the generator (1.0 = company average).
+
+locations:
+  - {id: LOC01, city: Warszawa, is_headquarters: true,  headcount_share: 0.35}
+  - {id: LOC02, city: Kraków,   is_headquarters: false, headcount_share: 0.20}
+  - {id: LOC03, city: Wrocław,  is_headquarters: false, headcount_share: 0.18}
+  - {id: LOC04, city: Gdańsk,   is_headquarters: false, headcount_share: 0.15}
+  - {id: LOC05, city: Poznań,   is_headquarters: false, headcount_share: 0.12}
+
+# 12 departments at start, 13 ever: LOG closed 2023-01-01 (S05), CSU created 2024-07-01 (S06).
+departments:
+  - {id: DEP01, code: SAL, name: Sales,               share: 0.14, locations: [LOC01, LOC02, LOC03, LOC04, LOC05], sick_factor: 1.0, overtime_factor: 0.5, attrition_factor: 1.1}
+  - {id: DEP02, code: MKT, name: Marketing,           share: 0.05, locations: [LOC01, LOC02],                      sick_factor: 0.9, overtime_factor: 0.8, attrition_factor: 1.0}
+  - {id: DEP03, code: CSP, name: Customer Support,    share: 0.12, locations: [LOC01, LOC02, LOC04],                sick_factor: 1.25, overtime_factor: 1.3, attrition_factor: 1.5}
+  - {id: DEP04, code: ITD, name: IT,                  share: 0.10, locations: [LOC01, LOC02, LOC03],                sick_factor: 0.9, overtime_factor: 1.2, attrition_factor: 1.2}
+  - {id: DEP05, code: FIN, name: Finance,             share: 0.05, locations: [LOC01, LOC02],                      sick_factor: 0.9, overtime_factor: 1.0, attrition_factor: 0.8}
+  - {id: DEP06, code: HRD, name: Human Resources,     share: 0.03, locations: [LOC01, LOC02],                      sick_factor: 0.9, overtime_factor: 0.6, attrition_factor: 0.8}
+  - {id: DEP07, code: OPS, name: Operations,          share: 0.12, locations: [LOC01, LOC03, LOC04, LOC05],        sick_factor: 1.0, overtime_factor: 1.1, attrition_factor: 1.0}
+  - {id: DEP08, code: LOG, name: Logistics,           share: 0.08, locations: [LOC04, LOC05],                      sick_factor: 1.3, overtime_factor: 1.5, attrition_factor: 1.2, valid_to: 2022-12-31}
+  - {id: DEP09, code: PRD, name: Production,          share: 0.18, locations: [LOC03, LOC05],                      sick_factor: 1.3, overtime_factor: 1.4, attrition_factor: 1.1}
+  - {id: DEP10, code: QUA, name: Quality,             share: 0.04, locations: [LOC03, LOC05],                      sick_factor: 1.0, overtime_factor: 0.9, attrition_factor: 0.8}
+  - {id: DEP11, code: RND, name: Research & Development, share: 0.07, locations: [LOC01, LOC02, LOC03],             sick_factor: 0.8, overtime_factor: 1.1, attrition_factor: 0.9}
+  - {id: DEP12, code: LEG, name: Legal & Compliance,  share: 0.02, locations: [LOC01],                              sick_factor: 0.8, overtime_factor: 0.7, attrition_factor: 0.6}
+  - {id: DEP13, code: CSU, name: Customer Success,    share: 0.00, locations: [LOC01, LOC02, LOC04],                sick_factor: 1.0, overtime_factor: 1.0, attrition_factor: 1.0, valid_from: 2024-07-01}
+
+# band = [min, max] monthly gross for FTE 1.0 at 2022 price level. weight = relative share within department.
+# departments: list of department codes or "all". per_department: exactly N people per active department.
+positions:
+  - {id: P01, name: Head of Department,        grade: 8, band: [10500, 12000], departments: all, per_department: 1}
+  - {id: P02, name: Administrative Assistant,  grade: 1, band: [4000, 5000],   departments: all, weight: 0.03}
+  - {id: P03, name: Intern,                    grade: 1, band: [3600, 4200],   departments: all, weight: 0.02}
+  - {id: P04, name: Project Manager,           grade: 5, band: [8500, 10500],  departments: all, weight: 0.02}
+  - {id: P05, name: Sales Representative,      grade: 2, band: [4800, 6800],   departments: [SAL], weight: 0.55}
+  - {id: P06, name: Key Account Manager,       grade: 4, band: [7500, 9500],   departments: [SAL, CSU], weight: 0.30}
+  - {id: P07, name: Sales Team Leader,         grade: 5, band: [9000, 11000],  departments: [SAL], weight: 0.10}
+  - {id: P08, name: Marketing Specialist,      grade: 2, band: [5000, 6800],   departments: [MKT], weight: 0.50}
+  - {id: P09, name: Marketing Analyst,         grade: 3, band: [6200, 8200],   departments: [MKT], weight: 0.35}
+  - {id: P10, name: Marketing Manager,         grade: 5, band: [9000, 11000],  departments: [MKT], weight: 0.10}
+  - {id: P11, name: Customer Support Agent,    grade: 1, band: [4200, 5200],   departments: [CSP, CSU], weight: 0.60}
+  - {id: P12, name: Senior Support Agent,      grade: 3, band: [5300, 6800],   departments: [CSP, CSU], weight: 0.28}
+  - {id: P13, name: Support Team Leader,       grade: 4, band: [7200, 9000],   departments: [CSP, CSU], weight: 0.08}
+  - {id: P14, name: Junior Developer,          grade: 2, band: [6000, 7800],   departments: [ITD], weight: 0.35}
+  - {id: P15, name: Software Engineer,         grade: 4, band: [8500, 10800],  departments: [ITD], weight: 0.50}
+  - {id: P16, name: IT Team Lead,              grade: 6, band: [10500, 11500], departments: [ITD], weight: 0.10}
+  - {id: P17, name: Accountant,                grade: 2, band: [5000, 6800],   departments: [FIN], weight: 0.50}
+  - {id: P18, name: Financial Analyst,         grade: 4, band: [7000, 9000],   departments: [FIN], weight: 0.35}
+  - {id: P19, name: Finance Manager,           grade: 6, band: [9500, 11500],  departments: [FIN], weight: 0.10}
+  - {id: P20, name: HR Specialist,             grade: 2, band: [4800, 6500],   departments: [HRD], weight: 0.50}
+  - {id: P21, name: Payroll Specialist,        grade: 3, band: [5800, 7500],   departments: [HRD], weight: 0.35}
+  - {id: P22, name: HR Manager,                grade: 6, band: [9000, 11000],  departments: [HRD], weight: 0.10}
+  - {id: P23, name: Operations Coordinator,    grade: 2, band: [4800, 6500],   departments: [OPS], weight: 0.50}
+  - {id: P24, name: Operations Analyst,        grade: 3, band: [6000, 8000],   departments: [OPS], weight: 0.35}
+  - {id: P25, name: Operations Manager,        grade: 6, band: [9500, 11500],  departments: [OPS], weight: 0.10}
+  - {id: P26, name: Warehouse Operator,        grade: 1, band: [4000, 5000],   departments: [LOG], weight: 0.60}
+  - {id: P27, name: Logistics Specialist,      grade: 3, band: [5300, 7000],   departments: [LOG], weight: 0.28}
+  - {id: P28, name: Logistics Supervisor,      grade: 4, band: [7000, 8800],   departments: [LOG], weight: 0.08}
+  - {id: P29, name: Production Operator,       grade: 1, band: [4100, 5200],   departments: [PRD], weight: 0.62}
+  - {id: P30, name: Machine Technician,        grade: 3, band: [5500, 7200],   departments: [PRD], weight: 0.25}
+  - {id: P31, name: Production Supervisor,     grade: 5, band: [7800, 9800],   departments: [PRD], weight: 0.07}
+  - {id: P32, name: Quality Inspector,         grade: 2, band: [4800, 6200],   departments: [QUA], weight: 0.50}
+  - {id: P33, name: Quality Engineer,          grade: 4, band: [7000, 9000],   departments: [QUA], weight: 0.35}
+  - {id: P34, name: Quality Manager,           grade: 6, band: [9000, 11000],  departments: [QUA], weight: 0.10}
+  - {id: P35, name: R&D Technician,            grade: 2, band: [5500, 7200],   departments: [RND], weight: 0.30}
+  - {id: P36, name: R&D Engineer,              grade: 4, band: [8500, 10800],  departments: [RND], weight: 0.50}
+  - {id: P37, name: Senior R&D Engineer,       grade: 6, band: [10500, 11800], departments: [RND], weight: 0.15}
+  - {id: P38, name: Legal Assistant,           grade: 2, band: [5000, 6500],   departments: [LEG], weight: 0.40}
+  - {id: P39, name: Legal Counsel,             grade: 5, band: [9000, 11500],  departments: [LEG], weight: 0.35}
+  - {id: P40, name: Compliance Specialist,     grade: 4, band: [7500, 9500],   departments: [LEG], weight: 0.20}

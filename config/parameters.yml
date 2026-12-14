@@ -1,0 +1,34 @@
+# Global parameters shared by generator, ETL, views and tests. Single source of truth.
+# Statutory values (minimum wage, ZUS cap, holidays) are in statutory.yml (added in step 2.2).
+
+project:
+  currency: PLN
+  seed: 42                         # master seed; same seed + config + pinned deps => identical data
+
+period:
+  start_date: 2022-01-01
+  cutoff_date: 2026-11-30          # last closed month; nothing later enters the model
+
+payroll:
+  employer_contribution_rate: 0.2048   # 9.76 + 6.50 + 1.67 + 2.45 + 0.10 (%), applied once in ETL
+  standard_daily_hours: 8
+  overtime_multiplier: 1.5
+  max_daily_overtime_hours: 4
+  sick_pay_rate: 0.8
+  seniority_allowance_per_year: 0.01
+  seniority_allowance_cap: 0.10
+
+workforce:
+  fte_values: {1.0: 0.90, 0.75: 0.05, 0.5: 0.05}   # value: share of employees
+  probation_months: 3
+
+defects:
+  rate: 0.005                      # share of rows per defect code (see docs/04_source_data_spec.md)
+
+# Profiles override the sections above. Select with: --profile full|ci
+profiles:
+  full:
+    workforce: {opening_headcount: 800, target_headcount_at_cutoff: 1000}
+  ci:                              # small and fast; used by tests and GitHub Actions
+    period: {start_date: 2024-01-01, cutoff_date: 2025-06-30}
+    workforce: {opening_headcount: 80, target_headcount_at_cutoff: 100}

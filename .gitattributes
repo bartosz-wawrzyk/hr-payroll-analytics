@@ -1,0 +1,7 @@
+# Normalize line endings (repo is developed on Windows)
+* text=auto
+*.sql text eol=lf
+*.csv text eol=lf
+*.py  text eol=lf
+*.yml text eol=lf
+*.pbix binary
