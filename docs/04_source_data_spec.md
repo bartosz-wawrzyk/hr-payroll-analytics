@@ -98,10 +98,23 @@ Bold = business key.
 - Sick leave: monthly event probability with seasonal and department factors; duration 1–14 days with a heavy tail to 30.
 - Absences can span month boundaries. Events never overlap in clean data.
 
-### Budget
-- Prepared each December for the next year: planned FTE × planned cost per FTE, on the same cost basis as actuals (gross + employer cost).
-- Planned FTE = December headcount + approved hiring plan. Planned cost per FTE = prior-year actual × (1 + planned raise). The 2022 budget uses opening headcount and band midpoints. Current-year actuals never leak into the budget.
-- After a reorganization, budget for later months is restated on the new structure (rule B5).
+### Budget (implemented in `src/generator/budget.py`)
+- Grain department × location × month; every month of every plan year, including the months after the cutoff (the full-year budget used by the forecast, rule B3).
+- Planned FTE of a cell = FTE of the cell on 15 Dec of the previous year (first plan year: on the start date) × the approved company hiring path (linear from the opening to the target headcount; it does not know about S12-S14).
+- Planned cost per FTE = prior-year cost per FTE of the same department and calendar month × (1 + market raise: the new year's raise from April, the previous year's before). Cost = gross + employer contribution (rule B1); the S15 one-off is unplanned and excluded from the base. First plan year (no history): average opening monthly rate of the department × (1 + `budget.first_year_addon_share`) × (1 + employer rate). The add-on (15 %) stands for the April raise, bonuses and allowances and was calibrated so that the 2022 plan is neutral.
+- Current-year actuals never enter the budget of that year.
+- Restatement (rule B5): from 2023-01 the plan of the closed LOG goes to OPS (same location); in the 2024 plan from 2024-07 the planned cost of the employees moved by S06 follows them from SAL/CSP to CSU.
+- `modified_at` = 1 January of the plan year (first plan year: the start date).
+- Known, explainable variances (not defects): 2025 below plan (S12 hiring freeze), PRD 2024 about +10 % (S13), ITD after Sep 2025 (S14), 2026 above plan (S13/S14 extra hires stay in headcount, S12 catch-up).
+- Cells that first appear after the plan was made (an employee moves into a department/location combination that had no staff on 15 Dec) have no budget row: rule B4, "unbudgeted cost".
+
+### Payroll model notes
+- Employer contribution is not exported; the ETL applies `employer_contribution_rate` once.
+- Base salary = rate × FTE × (employed working days − unpaid days − 0.2 × sick days) / working days of the month; unpaid = parental, unpaid leave, unexcused absence.
+- Seniority allowance = 1 % per full year of tenure, max 10 %, of the base. Overtime pay = hours × rate / (working days × 8) × 1.5.
+- Bonus (Jan/Apr/Jul/Oct) = grade target × base of the previous three months × payout factor (S04) × clip(1 + 0.1 × latent performance, 0.8, 1.2); employees employed on the 10th only. Months before the period are estimated from the opening rate.
+- The generator stops with an error if any employee-year exceeds the ZUS annual cap, because the cost model ignores the cap.
+- Latent performance (generator internal) is written to `ground_truth/latent_performance.csv`.
 
 ## 4. Planted scenarios
 

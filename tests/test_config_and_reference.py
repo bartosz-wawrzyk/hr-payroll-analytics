@@ -8,6 +8,7 @@ from src.generator.checks import run_config_checks, zus_cap_headroom
 from src.generator.cli import build_datasets, export, main
 from src.generator.config import ConfigError, load_config
 from src.generator.economy import market_index, minimum_wage_on, zus_annual_cap
+from src.generator.reference import build_departments, build_locations, build_positions
 
 
 @pytest.mark.parametrize("profile", ["full", "ci"])
@@ -65,20 +66,20 @@ def test_worst_case_gross_never_exceeds_zus_cap():
 
 
 def test_reference_row_counts():
-    full = build_datasets(load_config("full"))
-    assert len(full["locations"]) == 5
-    assert len(full["departments"]) == 13  # 12 at start + Customer Success created later
-    assert len(full["positions"]) == 40
+    cfg = load_config("full")
+    assert len(build_locations(cfg)) == 5
+    assert len(build_departments(cfg)) == 13  # 12 at start + Customer Success created later
+    assert len(build_positions(cfg)) == 40
 
 
 def test_ci_profile_skips_department_closed_before_period():
-    ci = build_datasets(load_config("ci"))["departments"]
+    ci = build_departments(load_config("ci"))
     assert "LOG" not in set(ci["department_code"])  # closed 2022-12-31, before the ci window
     assert "CSU" in set(ci["department_code"])
 
 
 def test_department_validity_and_modified_at():
-    deps = build_datasets(load_config("full"))["departments"].set_index("department_code")
+    deps = build_departments(load_config("full")).set_index("department_code")
     assert deps.loc["LOG", "valid_to"] == date(2022, 12, 31)
     assert deps.loc["LOG", "modified_at"] == date(2023, 1, 1)
     assert deps.loc["CSU", "valid_from"] == date(2024, 7, 1)

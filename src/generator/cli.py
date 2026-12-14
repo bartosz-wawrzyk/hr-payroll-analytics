@@ -3,8 +3,7 @@
     python -m src.generator.cli --profile ci
 
 Exports the generated source datasets and prints a verification report. Implemented so far: reference data
-(2.2) and the workforce - employees, employment, salary history, terminations (2.3). Payroll, attendance,
-absences and budget follow in 2.4, controlled defects in 2.5.
+(2.2), the workforce (2.3) and payroll, attendance, absences and budget (2.4). Controlled defects follow in 2.5.
 """
 
 from __future__ import annotations
@@ -18,24 +17,17 @@ import pandas as pd
 
 from src.generator.checks import minimum_wage_pressure, run_config_checks, zus_cap_headroom
 from src.generator.config import Config, ConfigError, load_config
-from src.generator.dates import build_calendar
 from src.generator.io import write_csv
-from src.generator.reference import build_departments, build_locations, build_positions
+from src.generator.payroll_checks import check_payroll, payroll_summary
+from src.generator.pipeline import Generated, generate_all
 from src.generator.scenario_log import build_scenario_log
-from src.generator.workforce import simulate_workforce
 from src.generator.workforce_checks import check_workforce, workforce_summary
 
 DEFAULT_OUT = Path("data/raw")
 
 
 def build_datasets(cfg: Config) -> dict[str, pd.DataFrame]:
-    return {
-        "locations": build_locations(cfg),
-        "departments": build_departments(cfg),
-        "positions": build_positions(cfg),
-        "calendar": build_calendar(cfg),
-        **simulate_workforce(cfg),
-    }
+    return generate_all(cfg).tables
 
 
 def export(datasets: dict[str, pd.DataFrame], out_dir: Path) -> dict[str, str]:
@@ -75,14 +67,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  [info] positions lifted to minimum wage in {cfg.cutoff_date.year}: {', '.join(pressured) or 'none'}")
 
     print("\n2. Datasets")
-    datasets = build_datasets(cfg)
+    generated: Generated = generate_all(cfg)
+    datasets = generated.tables
     hashes = export(datasets, out_dir)
+    hashes["latent_performance"] = write_csv(generated.latent, out_dir / "ground_truth" / "latent_performance.csv")
     scenario_log = build_scenario_log(cfg)
     hashes["scenario_log"] = write_csv(scenario_log, out_dir / "ground_truth" / "scenario_log.csv")
     with tempfile.TemporaryDirectory() as tmp:  # same input must give byte-identical files
-        rehash = export(build_datasets(cfg), Path(tmp))
+        second = generate_all(cfg)
+        rehash = export(second.tables, Path(tmp))
+        rehash["latent_performance"] = write_csv(second.latent, Path(tmp) / "ground_truth" / "latent_performance.csv")
         rehash["scenario_log"] = write_csv(build_scenario_log(cfg), Path(tmp) / "ground_truth" / "scenario_log.csv")
-    for name, df in {**datasets, "scenario_log": scenario_log}.items():
+    for name, df in {**datasets, "latent_performance": generated.latent, "scenario_log": scenario_log}.items():
         print(f"  {name + '.csv':<22}{len(df):>8,} rows   sha256 {hashes[name][:12]}")
     deterministic = hashes == rehash
     print(_line(deterministic, "deterministic: second build is byte-identical"))
@@ -99,6 +95,12 @@ def main(argv: list[str] | None = None) -> int:
         failures += not check.ok
     print()
     print("  " + workforce_summary(cfg, datasets).to_string(index=False).replace("\n", "\n  "))
+    print("\n5. Payroll, attendance, absences, budget")
+    for check in check_payroll(cfg, datasets, generated.max_zus_usage):
+        print(_line(check.ok, f"{check.name}" + (f" ({check.detail})" if check.detail else "")))
+        failures += not check.ok
+    print()
+    print("  " + payroll_summary(cfg, datasets).to_string(index=False).replace("\n", "\n  "))
     print(f"\n  output directory: {out_dir.resolve()}")
 
     print(f"\nResult: {'PASSED' if failures == 0 else f'{failures} FAILED'}")

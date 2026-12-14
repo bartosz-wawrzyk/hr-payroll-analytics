@@ -501,6 +501,9 @@ class WorkforceSimulator:
             if sc["type"] != "budget_overrun" or "extra_hires_share" not in sc or not self._overlaps(sc, d0, d1):
                 continue
             months = (sc["end"].year - sc["start"].year) * 12 + sc["end"].month - sc["start"].month + 1
+            months = min(months, sc.get("ramp_months", months))  # extra hires are spread over the first months
+            if (d0.year - sc["start"].year) * 12 + d0.month - sc["start"].month >= months:
+                continue
             for code in sc["departments"]:
                 key = (sid, code)
                 if key not in self._extra_total:
@@ -561,6 +564,14 @@ class WorkforceSimulator:
             self._hiring(d0, d1, month_idx, hc_start)
             d0, month_idx = add_months(d0, 1), month_idx + 1
         return self._tables()
+
+    def run_with_latent(self) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+        """Tables plus the latent performance score of every employee (generator-internal, never exported)."""
+        tables = self.run()
+        latent = pd.DataFrame(
+            {"employee_id": [e.emp_id for e in self.emps], "performance": [round(e.perf, 4) for e in self.emps]}
+        )
+        return tables, latent
 
     def _tables(self) -> dict[str, pd.DataFrame]:
         employees = pd.DataFrame(

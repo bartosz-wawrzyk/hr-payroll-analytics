@@ -59,6 +59,26 @@ workforce:
     transfer_annual: 0.02
     fte_change_annual: 0.015
 
+absence:                           # events per employee and month before seasonal / department factors
+  sick: {monthly_event_rate: 0.10, durations: [[1, 3, 0.55], [4, 7, 0.25], [8, 14, 0.15], [15, 30, 0.05]]}  # [min, max, share] in working days
+  unexcused: {monthly_event_rate: 0.004, days: [1, 2]}
+  special: {monthly_event_rate: 0.0125, days: [1, 2]}           # occasional leave (wedding, funeral)
+  unpaid: {monthly_event_rate: 0.0015, days: [5, 20]}
+  parental: {monthly_event_rate: 0.0010, age_range: [24, 45], days: [60, 130]}   # paid by ZUS, unpaid by the employer
+  annual_leave:
+    entitlement_days: 20
+    entitlement_days_after_10_years: 26
+    usage_share: 0.92              # share of the entitlement actually taken in the year
+    block_lengths: [[10, 0.25], [5, 0.25], [3, 0.15], [2, 0.15], [1, 0.20]]   # [working days, share]
+
+overtime:
+  daily_probability: 0.06          # per present full-time employee and working day, before factors
+  hours: {1: 0.35, 2: 0.35, 3: 0.20, 4: 0.10}                  # hours on an overtime day (maximum 4)
+  employee_factor_sigma: 0.6       # lognormal spread: some people work much more overtime than others
+
+budget:
+  first_year_addon_share: 0.15     # bonus, allowances and overtime on top of band midpoints in the first budget
+
 defects:
   rate: 0.005                      # share of rows per defect code (see docs/04_source_data_spec.md)
 

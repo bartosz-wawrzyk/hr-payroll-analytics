@@ -13,7 +13,7 @@ How to see that each stage works. Run from the repository root with the virtuale
 
 | Check | Command | Expected |
 |-------|---------|----------|
-| Automated tests | `pytest -v` | all tests pass (51 after stage 2.3) |
+| Automated tests | `pytest -v` | all tests pass (57 after stage 2.4) |
 | Code style | `ruff check .` | `All checks passed!` |
 | Generator report | `python -m src.generator.cli --profile ci` | every line `[OK]`, `Result: PASSED` |
 | Files on disk | open `data/raw/ci/*.csv` (VS Code or Excel) | locations 5 rows, departments 12 (ci) / 13 (full), positions 40, calendar one row per day |
@@ -33,5 +33,16 @@ Calendar sanity (the report prints it): working days 2022: 251, 2023: 250, 2024:
 | Reorganization S06 | same, `valid_from = 2024-07-01` | 60 rows, previous department `DEP01` (25) or `DEP03` (35) |
 | Spikes | report lines `S08` and `S09` | leaving rate in the window at least 1.5x the rest |
 | Ground truth | `data/raw/full/ground_truth/scenario_log.csv` | 15 scenarios with windows and parameters |
+
+## Stage 2.4 – payroll, attendance, absences, budget
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Tests | `pytest -v` | 57 passed at this stage |
+| Report | `python -m src.generator.cli --profile full` | section 5: all `[OK]`, `Result: PASSED`, then a yearly table (gross 75 -> 110 mPLN, budget variance within +-4 %) |
+| Planted effects | report lines S01, S02, S04, S07, S12, S13, S14 | seasonality, overtime surge 2.5x, PRD 2024 overrun about +10 %, IT overrun after Sep 2025 |
+| Files | open `data/raw/full/payroll.csv`, filter `employee_id = E00001` | one row per month, bonus in Jan/Apr/Jul/Oct, `gross_total` = sum of the four components |
+| Row counts | report section 2 | payroll about 54k, attendance about 1.0M, absences about 28k, budget about 1.9k |
+| Ground truth | `data/raw/full/ground_truth/latent_performance.csv` | one row per employee |
 
 Later stages append their own sections here.

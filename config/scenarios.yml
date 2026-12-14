@@ -95,7 +95,9 @@ scenarios:
     departments: [PRD]
     start: 2024-01-01
     end: 2024-12-31
-    extra_hires_share: 0.07              # unplanned hires, share of department headcount at window start
+    extra_hires_share: 0.13              # unplanned hires, share of department headcount at window start
+    ramp_months: 3                       # hired in the first three months of the window
+    overtime_multiplier: 2.0             # and extra overtime over the same window
     target_overrun_range: [0.08, 0.12]   # cost overrun vs budget that stage 2.4 must reproduce (hires + overtime)
 
   S14:
@@ -104,7 +106,7 @@ scenarios:
     departments: [ITD]
     start: 2025-07-01
     end: 2025-09-30
-    extra_hires_share: 0.08              # of department headcount, above the approved plan
+    extra_hires_share: 0.25              # of department headcount, above the approved plan
 
   S15:
     name: One-off retention bonus - IT
