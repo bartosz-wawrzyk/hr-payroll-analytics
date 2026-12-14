@@ -17,6 +17,7 @@ from src.generator.timekeeping import (
     generate_attendance,
     overtime_matrix,
 )
+from src.generator.versions import apply_corrections
 from src.generator.workforce import WorkforceSimulator
 
 
@@ -26,6 +27,8 @@ class Generated:
     latent: pd.DataFrame  # ground truth: hidden performance
     facts: pd.DataFrame  # employee-month facts for checks (not exported)
     max_zus_usage: float
+    history: dict[str, pd.DataFrame]  # older row versions (closed rows, retroactive corrections)
+    corrections: pd.DataFrame  # ground truth of the retroactive corrections
 
 
 def generate_all(cfg: Config) -> Generated:
@@ -46,4 +49,5 @@ def generate_all(cfg: Config) -> Generated:
     usage = assert_below_zus_cap(cfg, payroll)
     tables.update(absences=absences, attendance=attendance, payroll=payroll)
     tables["budget"] = generate_budget(cfg, tables, facts)
-    return Generated(tables, latent, facts, usage)
+    tables, history, corrections = apply_corrections(cfg, tables)
+    return Generated(tables, latent, facts, usage, history, corrections)

@@ -1,0 +1,7 @@
+file,record_key,field,first_value,corrected_value,first_modified_at,corrected_modified_at
+payroll,E00007|2024-11-01,base_salary,2441.23,2598.0,2024-12-04,2024-12-29
+payroll,E00021|2025-01-01,base_salary,7415.43,8089.0,2025-02-05,2025-03-08
+payroll,E00025|2024-02-01,base_salary,9409.67,9966.0,2024-03-05,2024-03-30
+payroll,E00066|2024-06-01,base_salary,5764.31,6129.0,2024-07-03,2024-07-30
+payroll,E00069|2024-09-01,base_salary,9822.3,10858.0,2024-10-03,2024-11-01
+employment,E00059|2024-01-01,contract_type,FIXED_TERM,PERMANENT,2024-01-01,2024-01-26

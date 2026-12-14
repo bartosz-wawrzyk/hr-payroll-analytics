@@ -161,6 +161,13 @@ Injected after clean generation, default 0.5 % of rows per code (configurable). 
 | D13 | Payroll row after termination month | payroll |
 | D14 | Invalid FTE (0 or > 1) | employment |
 
+Implementation (`src/generator/defects.py`):
+- Rows are chosen by a stable hash of (seed, code, file, record key), so a record gets the same defect in every extract. Each code hits at least one row even in the small `ci` profile.
+- A row receives at most one in-place defect. D01, D02, D11 and D13 append new rows (duplicates, an attendance row on an absence day, a payroll row after termination); D07 uses unique unknown ids (`E9xxxxx`, `DEP99`).
+- D06 on payroll sets `overtime_pay` to -100 and keeps `gross_total` consistent, so only D06 fires, not D09.
+- `ground_truth/defect_log.csv` is written only when defects are on. `--clean` exports the model output without defects (for KPI control tests).
+- `check_defects` finds D01, D02, D04, D07, D09, D12, D14 on the exported tables with independent rules and requires the count to equal the log.
+
 ETL policy: records are never silently corrected. Exact duplicates keep the first row and reject the rest; every other defect is rejected with its rule code.
 
 ## 6. Reproducibility and incremental extracts
@@ -169,6 +176,7 @@ ETL policy: records are never silently corrected. Exact duplicates keep the firs
 - No Faker and no external name lists, so output does not depend on a third-party library's data.
 - Guarantee: same seed + same config + same pinned dependencies → identical files. A test generates the `ci` profile twice and compares file hashes.
 - `modified_at` for payroll = 3rd working day of the following month. ~0.3 % of payroll rows and ~0.5 % of employment rows receive a retroactive correction with a later `modified_at`.
+- Implementation (`src/generator/versions.py`): the generator produces the current state plus older row versions. Rows closed later (`employment`, `departments` with `valid_to`) were first exported open (`modified_at = valid_from`). Retroactive corrections: 0.3 % of payroll rows (first export understated `base_salary`, corrected 25-35 days later) and 0.5 % of employment rows (a permanent contract first entered as fixed-term). The log is `ground_truth/corrections_log.csv`. Defects are injected on top of the extract.
 - `--extract-through YYYY-MM-DD` exports the latest version of each row with `modified_at` ≤ that date. Two extracts (e.g. through 2026-09-30 and 2026-11-30) are used to test incremental load, including changed records.
 
 ## 7. Volume estimates (full profile)

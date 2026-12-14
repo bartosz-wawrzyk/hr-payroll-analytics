@@ -81,6 +81,9 @@ budget:
 
 defects:
   rate: 0.005                      # share of rows per defect code (see docs/04_source_data_spec.md)
+  corrections:                     # retroactive corrections: a later row version with a later modified_at
+    payroll_share: 0.003
+    employment_share: 0.005
 
 # Profiles override the sections above. Select with: --profile full|ci
 profiles:

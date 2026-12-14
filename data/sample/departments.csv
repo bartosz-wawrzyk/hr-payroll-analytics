@@ -1,0 +1,13 @@
+department_id,department_code,department_name,valid_from,valid_to,modified_at
+DEP01,SAL,Sales,2024-01-01,,2024-01-01
+DEP02,MKT,Marketing,2024-01-01,,2024-01-01
+DEP03,CSP,Customer Support,2024-01-01,,2024-01-01
+DEP04,ITD,IT,2024-01-01,,2024-01-01
+DEP05,FIN,Finance,2024-01-01,,2024-01-01
+DEP06,HRD,Human Resources,2024-01-01,,2024-01-01
+DEP07,OPS,Operations,2024-01-01,,2024-01-01
+DEP09,PRD,Production,2024-01-01,,2024-01-01
+DEP10,QUA,Quality,2024-01-01,,2024-01-01
+DEP11,RND,Research & Development,2024-01-01,,2024-01-01
+DEP12,LEG,Legal & Compliance,2024-01-01,,2024-01-01
+DEP13,CSU,Customer Success,2024-07-01,,2024-07-01

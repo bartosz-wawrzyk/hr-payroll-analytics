@@ -13,7 +13,7 @@ How to see that each stage works. Run from the repository root with the virtuale
 
 | Check | Command | Expected |
 |-------|---------|----------|
-| Automated tests | `pytest -v` | all tests pass (57 after stage 2.4) |
+| Automated tests | `pytest -v` | all tests pass (68 after stage 2.5) |
 | Code style | `ruff check .` | `All checks passed!` |
 | Generator report | `python -m src.generator.cli --profile ci` | every line `[OK]`, `Result: PASSED` |
 | Files on disk | open `data/raw/ci/*.csv` (VS Code or Excel) | locations 5 rows, departments 12 (ci) / 13 (full), positions 40, calendar one row per day |
@@ -45,4 +45,15 @@ Calendar sanity (the report prints it): working days 2022: 251, 2023: 250, 2024:
 | Row counts | report section 2 | payroll about 54k, attendance about 1.0M, absences about 28k, budget about 1.9k |
 | Ground truth | `data/raw/full/ground_truth/latent_performance.csv` | one row per employee |
 
-Later stages append their own sections here.
+## Stage 2.5 – controlled defects and incremental extracts
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Tests | `pytest -v` | 68 passed, no warnings |
+| Report | `python -m src.generator.cli --profile full` | section 6: all 14 codes injected, `found == logged` for D01, D02, D04, D07, D09, D12, D14 |
+| Defect log | `data/raw/full/ground_truth/defect_log.csv` | columns: defect_code, file, record_key, field, original_value, injected_value |
+| Incremental extract | `python -m src.generator.cli --profile full --extract-through 2026-09-30` and later `--extract-through 2026-11-30` | the later extract has more rows; corrected rows differ between the two |
+| Clean data | `python -m src.generator.cli --profile ci --clean --out data/tmp` | no `defect_log.csv`, `Result: PASSED` |
+| Sample for the repository | `data/sample/` (ci profile, about 1 MB) | regenerate with `python -m src.generator.cli --profile ci --out data/sample` |
+
+Stage 2 is complete after this section. Later stages append their own sections here.
