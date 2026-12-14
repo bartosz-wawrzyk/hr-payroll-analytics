@@ -33,7 +33,7 @@ Rules that keep the parameter consistent:
 - The rate is applied **once, in the ETL**, and stored in `FactPayroll.employer_cost`. DAX never recomputes it.
 - The generator uses the same parameter file to build the budget, so plan and actual use the same cost definition.
 - Accident rate 1.67% is the default rate; in reality it depends on the employer's risk category. The fictional company is assumed to use the default.
-- ZUS annual contribution cap is ignored. The generator limits maximum monthly gross below the lowest annual cap / 12 in the window, so ignoring the cap is exact, not approximate (cap values verified in stage 2).
+- ZUS annual contribution cap is ignored. This is exact only if no employee reaches the cap: position bands are limited by a static worst-case check (`src/generator/checks.py`) and the generator asserts it for every employee-year (see `04_source_data_spec.md`, compensation).
 
 ## 2. KPI table
 

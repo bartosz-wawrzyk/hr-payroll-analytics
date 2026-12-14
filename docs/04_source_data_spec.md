@@ -1,6 +1,6 @@
 # Source Data Specification
 
-Defines what the generator exports (the "source systems"), the rules it simulates, and the defects it injects. Statutory values (minimum wage, ZUS cap, public holidays) live in `config/statutory.yml` and are verified against official sources before the generator is written.
+Defines what the generator exports (the "source systems"), the rules it simulates, and the defects it injects. Statutory values (minimum wage, ZUS cap, public holidays) live in `config/statutory.yml`, verified against ZUS, Monitor Polski and labour-law sources in December 2026.
 
 ## 1. Source systems and export conventions
 
@@ -12,7 +12,7 @@ Defines what the generator exports (the "source systems"), the rules it simulate
 | Finance | budget | `budget_month`, `modified_at` |
 | Master calendar | calendar | full reload |
 
-Format: UTF-8 without BOM, comma separated, header row, LF line endings, dates `YYYY-MM-DD`, decimal point, empty string = NULL, all IDs are strings.
+Format: UTF-8 without BOM, comma separated, header row, LF line endings, dates `YYYY-MM-DD`, decimal point, booleans as `1`/`0`, empty string = NULL, all IDs are strings.
 Employer contributions are **not** in the payroll export. The ETL derives them from `employer_contribution_rate` (see `02_kpi_definitions.md`).
 No names or other direct personal identifiers are generated.
 
@@ -51,7 +51,9 @@ Bold = business key.
 ## 3. Simulation rules
 
 ### Time model
-- Working day = Mon–Fri, excluding public holidays. Day length = 8 h × FTE.
+- Working day = Mon–Fri, excluding public holidays. Day length = 8 h × FTE. Christmas Eve is a holiday from 2025.
+- A holiday on Saturday gives one day off in lieu, placed in the same month (nearest earlier free weekday, else nearest later). This reproduces the official monthly working-time norms; the calendar yields 251 / 250 / 251 / 249 / 251 working days for 2022–2026 (tested).
+- Calendar covers whole years (2022-01-01 to 2026-12-31); facts stop at the cutoff date.
 - Absences are whole working days. No attendance row on an absence day.
 - Employment changes (transfer, promotion, FTE, contract, raise) take effect on the **1st of a month**. Hire and termination can fall on any working day.
 - One employment spell per employee. No rehires (simplification).
@@ -64,9 +66,9 @@ Bold = business key.
 - A latent `performance` score per employee (not exported) drives raises, bonuses and involuntary terminations.
 
 ### Compensation
-- Hire salary = position band × market index of the hire year, with noise. Never below the statutory minimum wage × FTE.
+- Position bands are expressed at 2022 prices (`compensation.band_price_year`). Hire salary = band × market index of the hire year (compounded market raises), with noise clipped to the band. Never below the statutory minimum wage × FTE; where the band minimum falls below it (Intern, P03, from 2026) the salary is lifted to the minimum.
 - Annual raise on 1 April: market raise of the year × performance factor. Promotions: new position and salary step on the same date in both `employment` and `salary_history`.
-- Generator asserts that annual gross per employee never exceeds the ZUS annual cap of that year (this is what makes the cap safe to ignore).
+- Ignoring the ZUS annual cap is exact only if no employee reaches it. Two guards: (1) a static worst-case check of every position and year (band maximum × maximum raises × maximum allowance and bonus) must stay below the cap — bands of 8 positions were lowered to satisfy it, the tightest margin is 0.1 % (Head of Department, 2022); (2) the generator asserts it for every real employee-year (stage 2.4).
 
 ### Payroll formulas (per employee, per month; no row if gross_total = 0)
 
