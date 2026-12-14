@@ -27,7 +27,7 @@ departments:
 # band = [min, max] monthly gross for FTE 1.0 at 2022 price level. weight = relative share within department.
 # departments: list of department codes or "all". per_department: exactly N people per active department.
 positions:
-  - {id: P01, name: Head of Department,        grade: 8, band: [10500, 12000], departments: all, per_department: 1}
+  - {id: P01, name: Head of Department,        grade: 8, band: [9500, 10800], departments: all, per_department: 1}
   - {id: P02, name: Administrative Assistant,  grade: 1, band: [4000, 5000],   departments: all, weight: 0.03}
   - {id: P03, name: Intern,                    grade: 1, band: [3600, 4200],   departments: all, weight: 0.02}
   - {id: P04, name: Project Manager,           grade: 5, band: [8500, 10500],  departments: all, weight: 0.02}
@@ -42,16 +42,16 @@ positions:
   - {id: P13, name: Support Team Leader,       grade: 4, band: [7200, 9000],   departments: [CSP, CSU], weight: 0.08}
   - {id: P14, name: Junior Developer,          grade: 2, band: [6000, 7800],   departments: [ITD], weight: 0.35}
   - {id: P15, name: Software Engineer,         grade: 4, band: [8500, 10800],  departments: [ITD], weight: 0.50}
-  - {id: P16, name: IT Team Lead,              grade: 6, band: [10500, 11500], departments: [ITD], weight: 0.10}
+  - {id: P16, name: IT Team Lead,              grade: 6, band: [9500, 10900], departments: [ITD], weight: 0.10}
   - {id: P17, name: Accountant,                grade: 2, band: [5000, 6800],   departments: [FIN], weight: 0.50}
   - {id: P18, name: Financial Analyst,         grade: 4, band: [7000, 9000],   departments: [FIN], weight: 0.35}
-  - {id: P19, name: Finance Manager,           grade: 6, band: [9500, 11500],  departments: [FIN], weight: 0.10}
+  - {id: P19, name: Finance Manager,           grade: 6, band: [8800, 10900],  departments: [FIN], weight: 0.10}
   - {id: P20, name: HR Specialist,             grade: 2, band: [4800, 6500],   departments: [HRD], weight: 0.50}
   - {id: P21, name: Payroll Specialist,        grade: 3, band: [5800, 7500],   departments: [HRD], weight: 0.35}
-  - {id: P22, name: HR Manager,                grade: 6, band: [9000, 11000],  departments: [HRD], weight: 0.10}
+  - {id: P22, name: HR Manager,                grade: 6, band: [8500, 10900],  departments: [HRD], weight: 0.10}
   - {id: P23, name: Operations Coordinator,    grade: 2, band: [4800, 6500],   departments: [OPS], weight: 0.50}
   - {id: P24, name: Operations Analyst,        grade: 3, band: [6000, 8000],   departments: [OPS], weight: 0.35}
-  - {id: P25, name: Operations Manager,        grade: 6, band: [9500, 11500],  departments: [OPS], weight: 0.10}
+  - {id: P25, name: Operations Manager,        grade: 6, band: [8800, 10900],  departments: [OPS], weight: 0.10}
   - {id: P26, name: Warehouse Operator,        grade: 1, band: [4000, 5000],   departments: [LOG], weight: 0.60}
   - {id: P27, name: Logistics Specialist,      grade: 3, band: [5300, 7000],   departments: [LOG], weight: 0.28}
   - {id: P28, name: Logistics Supervisor,      grade: 4, band: [7000, 8800],   departments: [LOG], weight: 0.08}
@@ -60,10 +60,10 @@ positions:
   - {id: P31, name: Production Supervisor,     grade: 5, band: [7800, 9800],   departments: [PRD], weight: 0.07}
   - {id: P32, name: Quality Inspector,         grade: 2, band: [4800, 6200],   departments: [QUA], weight: 0.50}
   - {id: P33, name: Quality Engineer,          grade: 4, band: [7000, 9000],   departments: [QUA], weight: 0.35}
-  - {id: P34, name: Quality Manager,           grade: 6, band: [9000, 11000],  departments: [QUA], weight: 0.10}
+  - {id: P34, name: Quality Manager,           grade: 6, band: [8500, 10900],  departments: [QUA], weight: 0.10}
   - {id: P35, name: R&D Technician,            grade: 2, band: [5500, 7200],   departments: [RND], weight: 0.30}
   - {id: P36, name: R&D Engineer,              grade: 4, band: [8500, 10800],  departments: [RND], weight: 0.50}
-  - {id: P37, name: Senior R&D Engineer,       grade: 6, band: [10500, 11800], departments: [RND], weight: 0.15}
+  - {id: P37, name: Senior R&D Engineer,       grade: 6, band: [9500, 10900], departments: [RND], weight: 0.15}
   - {id: P38, name: Legal Assistant,           grade: 2, band: [5000, 6500],   departments: [LEG], weight: 0.40}
-  - {id: P39, name: Legal Counsel,             grade: 5, band: [9000, 11500],  departments: [LEG], weight: 0.35}
+  - {id: P39, name: Legal Counsel,             grade: 5, band: [8500, 11000],  departments: [LEG], weight: 0.35}
   - {id: P40, name: Compliance Specialist,     grade: 4, band: [7500, 9500],   departments: [LEG], weight: 0.20}

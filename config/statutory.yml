@@ -1,0 +1,40 @@
+# Polish statutory values used by the generator. Verified December 2026 against ZUS, ELI (Monitor Polski)
+# and Polish labour-law publications. Change only when the law changes.
+
+# Monthly minimum wage, gross PLN, full-time. Source: zus.pl "Minimalne wynagrodzenie za pracę od 2003 r."
+minimum_wage:
+  - {from: 2022-01-01, amount: 3010}
+  - {from: 2023-01-01, amount: 3490}
+  - {from: 2023-07-01, amount: 3600}
+  - {from: 2024-01-01, amount: 4242}
+  - {from: 2024-07-01, amount: 4300}
+  - {from: 2025-01-01, amount: 4666}
+  - {from: 2026-01-01, amount: 4806}
+
+# Annual cap on the base for pension and disability contributions (30 x forecast average wage).
+# Source: ZUS / Monitor Polski (2025: M.P. 2024 poz. 1051; 2026: M.P. 2025 poz. 1206).
+zus_annual_cap:
+  2022: 177660
+  2023: 208050
+  2024: 234720
+  2025: 260190
+  2026: 282600
+
+# Public holidays (Act on days off from work). Christmas Eve is a day off from 2025 (act in force 2025-02-01).
+public_holidays:
+  fixed:
+    - {month: 1,  day: 1,  name: New Year's Day}
+    - {month: 1,  day: 6,  name: Epiphany}
+    - {month: 5,  day: 1,  name: Labour Day}
+    - {month: 5,  day: 3,  name: Constitution Day}
+    - {month: 8,  day: 15, name: Assumption of Mary}
+    - {month: 11, day: 1,  name: All Saints' Day}
+    - {month: 11, day: 11, name: Independence Day}
+    - {month: 12, day: 24, name: Christmas Eve, from_year: 2025}
+    - {month: 12, day: 25, name: Christmas Day}
+    - {month: 12, day: 26, name: Second Day of Christmas}
+  movable:            # days after Easter Sunday
+    - {offset: 0,  name: Easter Sunday}
+    - {offset: 1,  name: Easter Monday}
+    - {offset: 49, name: Pentecost Sunday}
+    - {offset: 60, name: Corpus Christi}

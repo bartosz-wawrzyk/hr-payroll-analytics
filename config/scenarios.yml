@@ -1,0 +1,119 @@
+# Planted business scenarios (see docs/04_source_data_spec.md, section 4).
+# All values are scenario parameters of a fictional company, not statistics about the real economy.
+# Dates are inclusive. Department codes refer to config/organization.yml.
+# A scenario whose window lies outside the selected profile period is skipped by the generator.
+
+scenarios:
+  S01:
+    name: Seasonal sick leave
+    type: seasonal_multiplier
+    target: sick_leave
+    month_multipliers: {1: 1.5, 2: 1.5, 6: 0.8, 7: 0.8, 8: 0.8, 11: 1.5, 12: 1.5}
+
+  S02:
+    name: Annual leave peaks
+    type: seasonal_multiplier
+    target: annual_leave
+    month_multipliers: {7: 1.8, 8: 1.8, 12: 1.5}
+
+  S03:
+    name: Annual raise
+    type: annual_raise
+    month: 4
+    day: 1
+    raise_by_year: {2022: 0.06, 2023: 0.09, 2024: 0.07, 2025: 0.055, 2026: 0.045}
+
+  S04:
+    name: Quarterly bonus
+    type: quarterly_bonus
+    payout_months: [1, 4, 7, 10]
+    payout_factor_by_month: {1: 1.3, 4: 1.0, 7: 1.0, 10: 1.0}   # January pays out Q4, the strongest quarter
+
+  S05:
+    name: Reorganization 1 - Logistics closed
+    type: reorganization
+    date: 2023-01-01
+    close_department: LOG
+    move_to: OPS
+
+  S06:
+    name: Reorganization 2 - Customer Success created
+    type: reorganization
+    date: 2024-07-01
+    create_department: CSU
+    move_from: {SAL: 25, CSP: 35}        # employees moved; about 60 in total
+
+  S07:
+    name: Overtime surge - Customer Support
+    type: overtime_multiplier
+    departments: [CSP]
+    start: 2023-03-01
+    end: 2023-05-31
+    multiplier: 2.5
+
+  S08:
+    name: Turnover spike - Customer Support (lagged after S07)
+    type: attrition_multiplier
+    departments: [CSP]
+    start: 2023-06-01
+    end: 2023-11-30
+    multiplier: 2.5
+
+  S09:
+    name: Turnover spike - Sales
+    type: attrition_multiplier
+    departments: [SAL]
+    start: 2025-01-01
+    end: 2025-03-31
+    multiplier: 2.0
+
+  S10:
+    name: Peak season - Logistics and Operations
+    type: overtime_multiplier
+    departments: [LOG, OPS]
+    months: [11, 12]                     # every year
+    multiplier: 2.0
+
+  S11:
+    name: Product launch - IT
+    type: overtime_multiplier
+    departments: [ITD]
+    start: 2024-09-01
+    end: 2024-12-31
+    multiplier: 2.0
+
+  S12:
+    name: Hiring slowdown
+    type: hiring_slowdown
+    start: 2025-01-01
+    end: 2025-12-31                      # replacements only, no growth hires
+
+  S13:
+    name: Budget overrun - Production
+    type: budget_overrun
+    departments: [PRD]
+    start: 2024-01-01
+    end: 2024-12-31
+    target_overrun_range: [0.08, 0.12]   # share of budget, reached via unplanned hires and overtime
+
+  S14:
+    name: Budget overrun - IT hiring above plan
+    type: budget_overrun
+    departments: [ITD]
+    start: 2025-07-01
+    end: 2025-09-30
+    extra_hires_share: 0.08              # of department headcount, above the approved plan
+
+  S15:
+    name: One-off retention bonus - IT
+    type: one_off_bonus
+    departments: [ITD]
+    month: 2024-12-01
+    amount: 5000
+    share_of_department: 0.4
+
+# Dependencies planted deliberately so the analysis has something real to find.
+dependencies:
+  overtime_to_attrition_lag_months: [2, 3]
+  tenure_attrition_high_until_years: 2
+  sick_leave_prior_month_overtime_effect: 0.15    # +15 % sick-leave probability after a heavy-overtime month
