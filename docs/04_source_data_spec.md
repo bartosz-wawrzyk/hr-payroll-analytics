@@ -41,8 +41,8 @@ Bold = business key.
 |-------|--------|
 | contract_type | PERMANENT, FIXED_TERM, PROBATION |
 | fte | 1.0, 0.75, 0.5 |
-| employment.change_reason | HIRE, TRANSFER, PROMOTION, CONTRACT_CHANGE, FTE_CHANGE, REORGANIZATION |
-| salary.change_reason | HIRE, ANNUAL_RAISE, PROMOTION, ADJUSTMENT |
+| employment.change_reason | OPENING (state on the first day of the window), HIRE, TRANSFER, PROMOTION, CONTRACT_CHANGE, FTE_CHANGE, REORGANIZATION |
+| salary.change_reason | OPENING, HIRE, ANNUAL_RAISE, PROMOTION, ADJUSTMENT (lift to the new statutory minimum wage) |
 | termination_type | VOLUNTARY, INVOLUNTARY |
 | reason_code (voluntary) | RESIGNATION, RETIREMENT, MUTUAL_AGREEMENT |
 | reason_code (involuntary) | CONTRACT_EXPIRY, REDUNDANCY, PERFORMANCE, DISCIPLINARY |
@@ -79,6 +79,18 @@ Bold = business key.
 | allowances | Seniority allowance: 1 % of base_salary per full year of tenure, max 10 % |
 | overtime_pay | `overtime_hours × rate_fte1 / (working_days × 8) × 1.5` |
 | gross_total | base_salary + bonus + allowances + overtime_pay |
+
+### Workforce model (implemented in `src/generator/workforce.py`)
+
+- **Opening state.** 800 employees on 2022-01-01 (`full`), tenure exponential with mean 4.5 years (max 25), hire age ~ N(31, 7). One Head of Department per active department. Their `hire_date` lies before the window; their first employment and salary rows start on the window start with reason OPENING.
+- **Monthly order.** (1) changes effective on the 1st: reorganizations, contract transitions, minimum wage, April raise, promotion / transfer, FTE change; (2) terminations; (3) hires. Several changes on one date become one employment row and one salary row (reason priority: REORGANIZATION > TRANSFER > PROMOTION > FTE_CHANGE > CONTRACT_CHANGE; salary: PROMOTION > ANNUAL_RAISE > ADJUSTMENT). The first month keeps the opening snapshot unchanged.
+- **Contracts.** New hire = PROBATION for 3 months, then 75 % PERMANENT / 25 % FIXED_TERM (12 months, 60 % converted to PERMANENT, the rest expires: involuntary CONTRACT_EXPIRY on the last working day of the term).
+- **Attrition (annual, before factors).** Voluntary 5.5 %, involuntary 3 % x exp(-0.6 x performance). Voluntary is multiplied by tenure (2.0 / 1.4 / 0.9 / 0.6 for <1 / <2 / <5 / 5+ years), grade (1.3 ... 0.5), department factor and the scenario multipliers S08 and S09. Retirement from age 60 (1.5 % per month), mandatory at 65. Nobody is terminated in the month of hire.
+- **Hiring.** Target path is linear from the opening to the final headcount; hires fill department gaps (department share of target), at most 4 % of headcount per month. A vacant Head position is always filled first. S12 freezes the headcount (replacements only); S13/S14 raise a department's target by unplanned extra hires. A new head can be hired earlier in the month than the predecessor leaves (handover overlap).
+- **Career.** Promotion 4 % per year (more likely with high performance, at least 1 year of tenure) to the next higher grade of the department, raise 8-15 %, capped by the position band ceiling used in the ZUS check. Transfer 2 % per year to another department (nearest grade). FTE change 1.5 % per year (grade < 5).
+- **Reorganizations.** S05: all Logistics staff move to Operations on 2023-01-01 (positions mapped to the nearest grade, former head becomes Operations Manager). S06: on 2024-07-01, 25 Sales and 35 Customer Support employees (scaled by opening headcount / 800 in the `ci` profile) move to Customer Success; its head is hired externally in July.
+- **Latent performance** (normal, clipped to +/-2) drives raises, promotions, hire salary position and involuntary attrition. It is not exported.
+- **Ground truth.** `ground_truth/scenario_log.csv` lists every scenario active in the profile period with its parameters.
 
 ### Time and attendance
 - Overtime only for FTE = 1.0, 1–4 h per day (max 4 h/day). Probability per day depends on department factor, month load and scenarios.
