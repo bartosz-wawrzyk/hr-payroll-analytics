@@ -57,3 +57,26 @@ Calendar sanity (the report prints it): working days 2022: 251, 2023: 250, 2024:
 | Sample for the repository | `data/sample/` (ci profile, about 1 MB) | regenerate with `python -m src.generator.cli --profile ci --out data/sample` |
 
 Stage 2 is complete after this section. Later stages append their own sections here.
+
+## Stage 3.1 – database, schemas, staging
+
+Prerequisites: container running (`docker compose up -d`, status `healthy`), ODBC driver installed, `.env` has `MSSQL_ETL_PASSWORD` (complex, 8+ characters), `MSSQL_TRUST_SERVER_CERTIFICATE=yes` and `MSSQL_TEST_DATABASE=HRPayrollDW_test` (see `.env.example`).
+SQL checks: open a SQL prompt with `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -d HRPayrollDW` (asks for the SA password, nothing lands in the shell history), type the query, then `GO`.
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| ODBC driver | `python -c "import pyodbc; print(pyodbc.drivers())"` | list contains `ODBC Driver 18 for SQL Server` |
+| Unit tests | `pytest` | `116 passed, 12 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Database setup | `python -m src.etl.setup_db` | one `OK` line per script (010-050), `Result: PASSED` |
+| Setup is idempotent | run the same command again | identical output, no error |
+| Integration tests | `pytest -m integration` | `12 passed` (they create and drop `HRPayrollDW_test`) |
+| Sample load | `python -m src.etl.load_staging --source data/sample` | 12 `stg.*` lines, `Result: PASSED - run_id 1, 12 files, 34,437 rows` |
+| Full load | `python -m src.etl.load_staging --source data/raw/full` | `stg.attendance 1,006,247 rows`, `Result: PASSED - ... 12 files, 1,103,977 rows` (for the current seed); note the rows/s of attendance |
+| Reload | run the full load again | new run_id, same row counts (staging is replaced, never appended) |
+| Run log | `SELECT run_id, run_type, status, rows_loaded, duration_ms, error_message FROM etl.run_log ORDER BY run_id;` | one row per load, `SUCCEEDED`, `error_message` NULL |
+| Reconciliation | `SELECT l.table_name, l.rows_in_file, p.row_count FROM etl.stg_load_log l JOIN (SELECT OBJECT_NAME(object_id) t, SUM(rows) AS row_count FROM sys.partitions WHERE index_id = 1 AND OBJECT_SCHEMA_NAME(object_id) = 'stg' GROUP BY object_id) p ON p.t = l.table_name WHERE l.run_id = (SELECT MAX(run_id) FROM etl.stg_load_log);` | 12 rows, `rows_in_file = row_count` |
+| Raw values kept | `SELECT TOP 5 employee_id, birth_date FROM stg.employees WHERE TRY_CONVERT(date, birth_date, 23) IS NULL;` | defect D05 values such as `not a date`, `2024-02-30` |
+| A deliberate failure | copy `data/sample` to `data/tmp_broken`, rename `gross_total` in the header of its `payroll.csv`, run `python -m src.etl.load_staging --source data/tmp_broken` | `Result: FAILED - payroll.csv: header does not match ...`; `etl.run_log` has a `FAILED` row with that message; `SELECT DISTINCT load_run_id FROM stg.absences;` still shows the previous successful run. Delete `data/tmp_broken` afterwards |
+| Least privilege | `pytest -m integration -k least_privilege` | `6 passed`: the ETL login cannot create, drop or truncate tables or delete the run log |
+

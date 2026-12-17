@@ -26,8 +26,8 @@
 | Layer | Schema | Responsibility | Must NOT |
 |-------|--------|----------------|----------|
 | Source | files | Generated CSVs | n/a |
-| Staging | `stg` | Raw copy, all columns as text + `load_id`, `loaded_at`, `source_file` | Apply business logic |
-| Control | `etl` | `run_log`, `rejected_records`, `watermark` | Store business data |
+| Staging | `stg` | Raw copy, one table per file, business columns `NVARCHAR(255)` as delivered + `source_row`, `load_run_id`; file metadata (name, SHA-256, size, rows, time) in `etl.stg_load_log` | Apply business logic, trim, type or correct |
+| Control | `etl` | `run_log`, `stg_load_log`, `rejected_records`, `watermark` | Store business data |
 | Warehouse | `dwh` | Dimensions, facts, constraints, indexes | Hold dirty data |
 | Reporting | `rpt` | Views exposing the model to Power BI | Duplicate logic that belongs in DAX |
 
@@ -69,7 +69,7 @@ FactBudget has no position or contract-type key. Budget measures return BLANK wh
 
 | Mechanism | Design |
 |-----------|--------|
-| Full load | Truncate stg + reload; dimensions/facts rebuilt in dependency order |
+| Full load | Truncate stg + reload (all files in one transaction, ADR-010); dimensions/facts rebuilt in dependency order |
 | Incremental | Watermark per source (`etl.watermark`); load only rows newer than the watermark or with a changed hash |
 | Idempotency | MERGE on business key + unique grain constraints |
 | Transactions | One transaction per target table; any failure → rollback, run marked FAILED |
@@ -83,3 +83,17 @@ Dimension load order: Department, Position, Location, ContractType, AbsenceType,
 ## 5. Repository layers mapping
 
 `src/generator` → source · `sql/schema` → stg/etl/dwh DDL · `sql/warehouse` → load logic and SCD2 · `sql/procedures` → load procedures · `src/etl`, `src/validation` → ETL · `sql/queries` → analytics · `sql/indexes` → optimization · `powerbi/` → BI.
+
+## 6. Database objects (stage 3.1)
+
+| Object | Purpose |
+|--------|---------|
+| `sql/schema/010_database_options.sql` | SIMPLE recovery, READ_COMMITTED_SNAPSHOT (ADR-011) |
+| `sql/schema/020_schemas.sql` | `stg`, `etl`, `dwh`, `rpt` |
+| `sql/schema/030_security.sql` | role `etl_writer`, ETL database user (ADR-012) |
+| `sql/schema/040_etl_control.sql` | `etl.run_log`, `etl.stg_load_log`, `etl.usp_truncate_staging_table` |
+| `sql/schema/050_staging.sql` | 12 staging tables, the expected layout of the source files |
+| `src/etl/setup_db.py` | creates the database and the ETL login (as `sa`), runs `sql/schema/*.sql` in order |
+| `src/etl/load_staging.py` | loads a directory of CSV files into `stg` as the ETL login, logs the run |
+
+Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so they can also run with `sqlcmd -i`.

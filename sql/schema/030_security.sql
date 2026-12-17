@@ -1,0 +1,30 @@
+/*
+    Least-privilege access for the ETL login (ADR-012).
+    $(ETL_USER) is a sqlcmd-style variable, substituted by src/etl/setup_db.py (or sqlcmd -v ETL_USER=...).
+    The server login itself is created by setup_db.py, because its password must not appear in a script.
+
+    etl_writer may:
+      - read and insert into stg (staging load),
+      - read, insert and update etl (run log),
+      - execute etl procedures (e.g. etl.usp_truncate_staging_table).
+    It may not create, alter or drop objects, and has no access to dwh yet (load procedures follow in stage 3.4).
+    Grants on a schema also cover objects created in it later.
+*/
+
+IF DATABASE_PRINCIPAL_ID(N'etl_writer') IS NULL
+    CREATE ROLE etl_writer AUTHORIZATION dbo;
+GO
+
+GRANT SELECT, INSERT ON SCHEMA::stg TO etl_writer;
+GRANT SELECT, INSERT, UPDATE ON SCHEMA::etl TO etl_writer;
+GRANT EXECUTE ON SCHEMA::etl TO etl_writer;
+GO
+
+IF DATABASE_PRINCIPAL_ID(N'$(ETL_USER)') IS NULL
+    CREATE USER [$(ETL_USER)] FOR LOGIN [$(ETL_USER)];
+GO
+
+-- Re-map the user to the login: after the login is dropped and created again its SID changes (orphaned user).
+ALTER USER [$(ETL_USER)] WITH LOGIN = [$(ETL_USER)];
+ALTER ROLE etl_writer ADD MEMBER [$(ETL_USER)];
+GO

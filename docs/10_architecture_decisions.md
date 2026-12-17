@@ -48,3 +48,20 @@ Format: context → decision → consequences. Status: **Accepted** unless noted
 - **Decision:** add location to the budget grain. Position and contract type stay out.
 - **Why:** removes a false-variance risk for a negligible cost (~2,000 rows).
 - **Consequences:** generator must produce a budget per department-location pair; filters below the grain return BLANK (rule B2).
+
+## ADR-010: Staging loaded by Python (pyodbc fast_executemany), all files in one transaction
+- **Context:** the files are on the Windows host, SQL Server runs in a Linux container. `BULK INSERT` would need the files mounted into the container and the server-level permission `ADMINISTER BULK OPERATIONS` for the ETL login.
+- **Decision:** the loader streams each CSV with the `csv` module and inserts 20,000-row chunks with `fast_executemany` and explicit parameter types. All 12 files are loaded in one transaction. Every business column is `NVARCHAR(255)`; empty string becomes NULL, nothing else is changed. Structural problems (missing file, header different from the staging DDL, wrong field count, BOM, invalid UTF-8, value over 255 characters) fail the whole load; field-level defects are loaded as delivered and rejected later by the ETL. The staging DDL is the single source of truth for the file layout. File metadata is stored once per file in `etl.stg_load_log`, not on every row.
+- **Why:** no shared file system, no server-level permission, same code on Windows and in GitHub Actions. One transaction means staging always holds one complete batch, never a mix of two extracts. Reconciliation (rows in file = rows in table, SHA-256 of the file) is enforced by a CHECK constraint.
+- **Consequences:** slower than `BULK INSERT`; throughput is measured and reported by the loader (stage 7 performance report). If it becomes a bottleneck, `BULK INSERT` from a mounted folder is the fallback. A ~1M-row transaction grows the log temporarily (acceptable with SIMPLE recovery).
+
+## ADR-011: SIMPLE recovery model and READ_COMMITTED_SNAPSHOT
+- **Decision:** the warehouse database uses SIMPLE recovery and row versioning for READ COMMITTED.
+- **Why:** the warehouse can be rebuilt from the source files, so point-in-time restore has no value, while FULL recovery would need log backups. Row versioning lets Power BI read committed data while an ETL transaction is open, without blocking either side.
+- **Consequences:** no log backups and no point-in-time restore; version store in tempdb during loads.
+
+## ADR-012: Least-privilege ETL login
+- **Decision:** `setup_db.py` (as `sa`) creates the login from `.env`; the password is passed as a parameter and quoted by `QUOTENAME`, never written into a script. The login's database user is a member of role `etl_writer`: SELECT/INSERT on `stg`, SELECT/INSERT/UPDATE/EXECUTE on `etl`, no DDL, no DELETE. `TRUNCATE` (which needs ALTER) goes through `etl.usp_truncate_staging_table`, `EXECUTE AS OWNER`, which accepts only names of existing `stg` tables. Write access to `dwh` will be given only through load procedures (stage 3.4).
+- **Why:** an ETL bug or a leaked ETL password cannot drop or alter objects or touch data outside its layers.
+- **Consequences:** every new permission is an explicit change in `030_security.sql`. Integration tests check the denied statements. They run on a separate database (`MSSQL_TEST_DATABASE`) that the test fixture recreates.
+

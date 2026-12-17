@@ -10,6 +10,8 @@ ignore = ["B905"]  # zip() without strict= is fine here: inputs are built togeth
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Integration tests need the SQL Server container; run them explicitly with: pytest -m integration
+addopts = '-m "not integration"'
 markers = [
     "integration: requires a running SQL Server container",
 ]
