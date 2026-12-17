@@ -38,13 +38,13 @@ Division of work: **Python/pandas** does file validation, typing, defect detecti
 ### Dimensions
 | Table | Type | Business key | Notes |
 |-------|------|--------------|-------|
-| DimEmployee | **SCD2** | employee_id | Tracked: department, position, location, contract type. `valid_from`, `valid_to`, `is_current`. Non-tracked (age band, hire date) overwritten (Type 1). |
+| DimEmployee | **SCD2** | employee_id + valid_from | One version per employment period of the source history (ADR-014). Type 2: department, position, location, contract type, FTE. Type 1: birth date, hire date, termination date. `valid_from`, `valid_to` (inclusive, open = 9999-12-31), `is_current`, `version_number`. Age and tenure bands are not stored here (they change with time) but in the monthly snapshot fact. |
 | DimDepartment | Type 1 | department_id | `is_active` flag for closed departments. |
 | DimPosition | Type 1 | position_id | Includes grade level. |
 | DimLocation | Type 1 | location_id | |
 | DimContractType | Type 1 | code | |
 | DimAbsenceType | Type 1 | code | Flag `is_planned` (drives unplanned absence KPI). |
-| DimDate | static | date | Calendar, quarter, year, working-day flag (PL holidays), month-end flag. |
+| DimDate | static | date | Key `yyyymmdd`. Calendar, quarter, year, working-day flag (PL holidays), month-end flag, working days in month. No unknown member (Power BI date table must be contiguous). |
 
 ### Facts
 | Table | Grain | Measures | Keys |
@@ -58,7 +58,7 @@ Division of work: **Python/pandas** does file validation, typing, defect detecti
 
 ### Key rules
 - Facts store the **point-in-time** employee_key and department/position/location keys, resolved at load by effective date. This is what makes January costs stay with the January department after a July transfer.
-- Surrogate keys: `INT IDENTITY`. Unknown member row (`-1`) in every dimension.
+- Surrogate keys: `INT IDENTITY` (static reference dimensions: fixed keys). Unknown member row (`-1`) in every dimension except DimDate. Dimension loads never map to `-1`: an unresolved reference stops the load.
 - Every fact has a UNIQUE constraint on its grain (this enforces idempotency).
 - Row counts (estimate, see `04_source_data_spec.md`): FactAttendance ≈ 1.0M, FactPayroll ≈ 55k, FactEmployment ≈ 55k.
 
@@ -78,11 +78,13 @@ FactBudget has no position or contract-type key. Budget measures return BLANK wh
 | Logging | `etl.run_log`: run_id, start, end, duration, status, rows_read/loaded/rejected, error_message |
 | Scheduling | Windows Task Scheduler → `python -m src.etl.run` |
 
-Dimension load order: Department, Position, Location, ContractType, AbsenceType, Date → Employee (SCD2) → facts.
+Dimension load order: Date, Location, Department, Position → Employee (SCD2) → facts. ContractType and AbsenceType are static reference data in the DDL.
+
+Boundary staging → warehouse (ADR-013): the warehouse reads only typed views `stg.v_<file>`. They convert text to types, exclude rows listed in `etl.rejected_records` and flag `has_type_error`; every load first asserts that no non-rejected row has a type error, then checks required values, duplicates, references and history consistency, and only then opens its transaction.
 
 ## 5. Repository layers mapping
 
-`src/generator` → source · `sql/schema` → stg/etl/dwh DDL · `sql/warehouse` → load logic and SCD2 · `sql/procedures` → load procedures · `src/etl`, `src/validation` → ETL · `sql/queries` → analytics · `sql/indexes` → optimization · `powerbi/` → BI.
+`src/generator` → source · `sql/schema` → stg/etl/dwh tables and views · `sql/procedures` → load procedures (incl. SCD2) · `sql/warehouse` → read-only integrity checks · `src/etl`, `src/validation` → ETL · `sql/queries` → analytics · `sql/indexes` → optimization · `powerbi/` → BI.
 
 ## 6. Database objects (stage 3.1)
 
@@ -96,4 +98,18 @@ Dimension load order: Department, Position, Location, ContractType, AbsenceType,
 | `src/etl/setup_db.py` | creates the database and the ETL login (as `sa`), runs `sql/schema/*.sql` in order |
 | `src/etl/load_staging.py` | loads a directory of CSV files into `stg` as the ETL login, logs the run |
 
-Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so they can also run with `sqlcmd -i`.
+Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so they can also run with `sqlcmd -i`. With sqlcmd always add `-I` (QUOTED_IDENTIFIER ON): procedures that modify `dwh.DimEmployee` need it because of its filtered unique index. pyodbc sets it by default.
+
+## 7. Database objects (stage 3.2)
+
+| Object | Purpose |
+|--------|---------|
+| `sql/schema/060_etl_rejects.sql` | `etl.rejected_records` (filled in stage 4) |
+| `sql/schema/070_staging_views.sql` | 12 typed views `stg.v_*` |
+| `sql/schema/100_dwh_dimensions.sql` | 7 dimensions, unknown members, static contract and absence types |
+| `sql/procedures/010_etl_assertions.sql` | `etl.usp_assert_no_type_errors` |
+| `sql/procedures/100_load_dim_type1.sql` | `dwh.usp_load_dim_date`, `_location`, `_department`, `_position` |
+| `sql/procedures/110_load_dim_employee.sql` | `dwh.usp_load_dim_employee` (SCD2) |
+| `sql/procedures/190_load_dimensions.sql` | `dwh.usp_load_dimensions` (all, in order) |
+| `sql/warehouse/check_dimensions.sql` | integrity checks, every check must report 0 failures |
+| `src/etl/load_warehouse.py` | runs the load procedures as the ETL login |

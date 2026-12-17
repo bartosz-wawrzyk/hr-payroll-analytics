@@ -1,0 +1,6 @@
+location_id,city,is_headquarters
+LOC01,Warszawa,1
+LOC02,Kraków,0
+LOC03,Wrocław,0
+LOC04,Gdańsk,0
+LOC05,Poznań,0

@@ -5,7 +5,8 @@
     python -m src.etl.setup_db --recreate          # drop the database first (all data is lost)
 
 Steps: (1) create the database if missing, (2) create the ETL login or reset its password to the value in .env,
-(3) run sql/schema/*.sql in file-name order inside the database. Every step is idempotent.
+(3) run sql/schema/*.sql, then sql/procedures/*.sql, each in file-name order, inside the database.
+Every step is idempotent.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ import pyodbc
 from src.etl.db import ScriptError, connection, execute, run_script
 from src.etl.settings import REPO_ROOT, DbSettings, SettingsError, load_settings
 
-SCHEMA_DIR = REPO_ROOT / "sql" / "schema"
+# Tables and views first, then procedures (they reference the tables). Order inside a folder = file name.
+SCRIPT_DIRS = (REPO_ROOT / "sql" / "schema", REPO_ROOT / "sql" / "procedures")
 
 # Names and the password travel as parameters and are quoted by QUOTENAME inside SQL Server: no injection,
 # no password in any script file. QUOTENAME returns NULL above 128 characters, hence the length check in Python.
@@ -56,10 +58,13 @@ EXEC sys.sp_executesql @sql;
 """
 
 
-def schema_scripts(directory: Path = SCHEMA_DIR) -> list[Path]:
-    scripts = sorted(directory.glob("*.sql"))
-    if not scripts:
-        raise ScriptError(f"No *.sql files in {directory}")
+def schema_scripts(directories: tuple[Path, ...] = SCRIPT_DIRS) -> list[Path]:
+    scripts = []
+    for directory in directories:
+        found = sorted(directory.glob("*.sql"))
+        if not found:
+            raise ScriptError(f"No *.sql files in {directory}")
+        scripts.extend(found)
     return scripts
 
 

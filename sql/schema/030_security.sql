@@ -6,9 +6,10 @@
     etl_writer may:
       - read and insert into stg (staging load),
       - read, insert and update etl (run log),
-      - execute etl procedures (e.g. etl.usp_truncate_staging_table).
-    It may not create, alter or drop objects, and has no access to dwh yet (load procedures follow in stage 3.4).
-    Grants on a schema also cover objects created in it later.
+      - execute etl procedures (e.g. etl.usp_truncate_staging_table),
+      - execute dwh procedures (warehouse loads). It has no direct SELECT/INSERT/UPDATE/DELETE on dwh tables:
+        the procedures write them through ownership chaining (same owner dbo), so only their logic can change dwh.
+    It may not create, alter or drop objects. Grants on a schema also cover objects created in it later.
 */
 
 IF DATABASE_PRINCIPAL_ID(N'etl_writer') IS NULL
@@ -18,6 +19,7 @@ GO
 GRANT SELECT, INSERT ON SCHEMA::stg TO etl_writer;
 GRANT SELECT, INSERT, UPDATE ON SCHEMA::etl TO etl_writer;
 GRANT EXECUTE ON SCHEMA::etl TO etl_writer;
+GRANT EXECUTE ON SCHEMA::dwh TO etl_writer;
 GO
 
 IF DATABASE_PRINCIPAL_ID(N'$(ETL_USER)') IS NULL

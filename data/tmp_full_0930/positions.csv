@@ -1,0 +1,41 @@
+position_id,position_name,grade,band_min,band_max,modified_at
+P01,Head of Department,8,9000,10200,2022-01-01
+P02,Administrative Assistant,1,4000,5000,2022-01-01
+P03,Intern,1,3600,4200,2022-01-01
+P04,Project Manager,5,8500,10500,2022-01-01
+P05,Sales Representative,2,4800,6800,2022-01-01
+P06,Key Account Manager,4,7500,9500,2022-01-01
+P07,Sales Team Leader,5,9000,11000,2022-01-01
+P08,Marketing Specialist,2,5000,6800,2022-01-01
+P09,Marketing Analyst,3,6200,8200,2022-01-01
+P10,Marketing Manager,5,9000,11000,2022-01-01
+P11,Customer Support Agent,1,4200,5200,2022-01-01
+P12,Senior Support Agent,3,5300,6800,2022-01-01
+P13,Support Team Leader,4,7200,9000,2022-01-01
+P14,Junior Developer,2,6000,7800,2022-01-01
+P15,Software Engineer,4,8500,10800,2022-01-01
+P16,IT Team Lead,6,9500,10000,2022-01-01
+P17,Accountant,2,5000,6800,2022-01-01
+P18,Financial Analyst,4,7000,9000,2022-01-01
+P19,Finance Manager,6,8800,10000,2022-01-01
+P20,HR Specialist,2,4800,6500,2022-01-01
+P21,Payroll Specialist,3,5800,7500,2022-01-01
+P22,HR Manager,6,8500,10000,2022-01-01
+P23,Operations Coordinator,2,4800,6500,2022-01-01
+P24,Operations Analyst,3,6000,8000,2022-01-01
+P25,Operations Manager,6,8800,10000,2022-01-01
+P26,Warehouse Operator,1,4000,5000,2022-01-01
+P27,Logistics Specialist,3,5300,7000,2022-01-01
+P28,Logistics Supervisor,4,7000,8800,2022-01-01
+P29,Production Operator,1,4100,5200,2022-01-01
+P30,Machine Technician,3,5500,7200,2022-01-01
+P31,Production Supervisor,5,7800,9800,2022-01-01
+P32,Quality Inspector,2,4800,6200,2022-01-01
+P33,Quality Engineer,4,7000,9000,2022-01-01
+P34,Quality Manager,6,8500,10000,2022-01-01
+P35,R&D Technician,2,5500,7200,2022-01-01
+P36,R&D Engineer,4,8500,10800,2022-01-01
+P37,Senior R&D Engineer,6,9500,10000,2022-01-01
+P38,Legal Assistant,2,5000,6500,2022-01-01
+P39,Legal Counsel,5,8500,11000,2022-01-01
+P40,Compliance Specialist,4,7500,9500,2022-01-01

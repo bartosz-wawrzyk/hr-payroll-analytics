@@ -52,10 +52,14 @@ def test_render_replaces_known_and_rejects_unknown_variables():
         render("$(ETL_USER) $(OTHER)", {"ETL_USER": "x"})
 
 
-def test_schema_scripts_run_in_numbered_order_and_render():
-    names = [p.name for p in schema_scripts()]
-    assert names == sorted(names) and names[0].startswith("010") and "050_staging.sql" in names
-    for script in schema_scripts():
+def test_scripts_run_tables_first_then_procedures_each_in_numbered_order():
+    scripts = schema_scripts()
+    folders = [p.parent.name for p in scripts]
+    assert folders == sorted(folders, key=["schema", "procedures"].index)  # all schema before all procedures
+    for folder in ("schema", "procedures"):
+        names = [p.name for p in scripts if p.parent.name == folder]
+        assert names == sorted(names)
+    for script in scripts:
         assert split_batches(render(script.read_text(encoding="utf-8"), {"ETL_USER": "hr_etl"}))
 
 
@@ -97,6 +101,27 @@ def test_staging_columns_equal_csv_header(table):
     columns = ddl_layout()[table]
     assert tuple(columns[:2]) == TECHNICAL_COLUMNS
     assert columns[2:] == header
+
+
+def view_definitions() -> dict[str, str]:
+    text = (REPO_ROOT / "sql" / "schema" / "070_staging_views.sql").read_text()
+    return dict(re.findall(r"CREATE OR ALTER VIEW stg\.v_(\w+)\n(.*?)\nGO", text, re.S))
+
+
+def test_every_staging_table_has_one_typed_view():
+    assert sorted(view_definitions()) == SOURCE_FILES
+
+
+@pytest.mark.parametrize("table", SOURCE_FILES)
+def test_typed_view_converts_every_column_and_excludes_rejects(table):
+    body = view_definitions()[table]
+    assert f"FROM stg.{table} AS s" in body
+    assert f"r.table_name = N'{table}'" in body  # reject filter points at its own table
+    for column in ddl_layout()[table][2:]:
+        name = f"[{column}]" if column in {"date", "year", "month", "quarter"} else column
+        assert f"t.{name}," in body, f"{column} not exposed"
+        assert f"(s.{name} IS NOT NULL AND t.{name} IS NULL)" in body, f"{column} not checked for type errors"
+        assert re.search(rf"^\s+{re.escape(name)}\s+= ", body, re.M), f"{column} not converted"
 
 
 # --- reading rules ---------------------------------------------------------------------------------------------

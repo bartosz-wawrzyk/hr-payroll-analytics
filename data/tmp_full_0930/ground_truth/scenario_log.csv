@@ -1,0 +1,16 @@
+scenario_id,name,type,start,end,departments,parameters
+S01,Seasonal sick leave,seasonal_multiplier,2022-01-01,2026-11-30,,"{""month_multipliers"": {""1"": 1.5, ""2"": 1.5, ""6"": 0.8, ""7"": 0.8, ""8"": 0.8, ""11"": 1.5, ""12"": 1.5}, ""target"": ""sick_leave""}"
+S02,Annual leave peaks,seasonal_multiplier,2022-01-01,2026-11-30,,"{""month_multipliers"": {""7"": 1.8, ""8"": 1.8, ""12"": 1.5}, ""target"": ""annual_leave""}"
+S03,Annual raise,annual_raise,2022-01-01,2026-11-30,,"{""day"": 1, ""month"": 4, ""raise_by_year"": {""2022"": 0.06, ""2023"": 0.09, ""2024"": 0.07, ""2025"": 0.055, ""2026"": 0.045}}"
+S04,Quarterly bonus,quarterly_bonus,2022-01-01,2026-11-30,,"{""payout_factor_by_month"": {""1"": 1.3, ""4"": 1.0, ""7"": 1.0, ""10"": 1.0}, ""payout_months"": [1, 4, 7, 10]}"
+S05,Reorganization 1 - Logistics closed,reorganization,2023-01-01,2023-01-01,,"{""close_department"": ""LOG"", ""move_to"": ""OPS""}"
+S06,Reorganization 2 - Customer Success created,reorganization,2024-07-01,2024-07-01,,"{""create_department"": ""CSU"", ""move_from"": {""CSP"": 35, ""SAL"": 25}, ""reference_headcount"": 800}"
+S07,Overtime surge - Customer Support,overtime_multiplier,2023-03-01,2023-05-31,CSP,"{""multiplier"": 2.5}"
+S08,Turnover spike - Customer Support (lagged after S07),attrition_multiplier,2023-06-01,2023-11-30,CSP,"{""multiplier"": 2.5}"
+S09,Turnover spike - Sales,attrition_multiplier,2025-01-01,2025-03-31,SAL,"{""multiplier"": 2.0}"
+S10,Peak season - Logistics and Operations,overtime_multiplier,2022-01-01,2026-11-30,LOG;OPS,"{""months"": [11, 12], ""multiplier"": 2.0}"
+S11,Product launch - IT,overtime_multiplier,2024-09-01,2024-12-31,ITD,"{""multiplier"": 2.0}"
+S12,Hiring slowdown,hiring_slowdown,2025-01-01,2025-12-31,,{}
+S13,Budget overrun - Production,budget_overrun,2024-01-01,2024-12-31,PRD,"{""extra_hires_share"": 0.13, ""overtime_multiplier"": 2.0, ""ramp_months"": 3, ""target_overrun_range"": [0.08, 0.12]}"
+S14,Budget overrun - IT hiring above plan,budget_overrun,2025-07-01,2025-09-30,ITD,"{""extra_hires_share"": 0.25}"
+S15,One-off retention bonus - IT,one_off_bonus,2024-12-01,2024-12-01,ITD,"{""amount"": 5000, ""share_of_department"": 0.4}"

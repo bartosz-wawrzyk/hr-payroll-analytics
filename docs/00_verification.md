@@ -80,3 +80,27 @@ SQL checks: open a SQL prompt with `docker exec -it hr-payroll-sqlserver /opt/ms
 | A deliberate failure | copy `data/sample` to `data/tmp_broken`, rename `gross_total` in the header of its `payroll.csv`, run `python -m src.etl.load_staging --source data/tmp_broken` | `Result: FAILED - payroll.csv: header does not match ...`; `etl.run_log` has a `FAILED` row with that message; `SELECT DISTINCT load_run_id FROM stg.absences;` still shows the previous successful run. Delete `data/tmp_broken` afterwards |
 | Least privilege | `pytest -m integration -k least_privilege` | `6 passed`: the ETL login cannot create, drop or truncate tables or delete the run log |
 
+## Stage 3.2 – typed staging views, dimensions, SCD2
+
+Test data (git-ignored `data/tmp_*` folders, generated from the same seed, so the numbers below are exact):
+
+```
+python -m src.generator.cli --profile full --clean --extract-through 2026-09-30 --out data/tmp_full_0930
+python -m src.generator.cli --profile full --clean --out data/tmp_full_clean
+python -m src.generator.cli --profile full --out data/tmp_full_defects
+```
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Update the database | `python -m src.etl.setup_db` (no `--recreate` needed: only new objects) | `OK` lines for `sql/schema/010-100` and `sql/procedures/010-190`, `Result: PASSED` |
+| Unit tests | `pytest` | `129 passed, 28 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `28 passed` (12 staging + 16 dimensions: three incremental extracts, correction in place, stable keys, reorganization S06, guards, permissions) |
+| First load (extract 2026-09-30) | `python -m src.etl.load_staging --source data/tmp_full_0930` then `python -m src.etl.load_warehouse` | inserted: DimDate 1,826, DimLocation 5, DimDepartment 13, DimPosition 40, DimEmployee 2,783; updated and deleted 0 |
+| Incremental load (whole window) | `python -m src.etl.load_staging --source data/tmp_full_clean` then `python -m src.etl.load_warehouse` | DimEmployee inserted 61, updated 73, deleted 0; other dimensions 0 / 0 / 0 |
+| Idempotency | `python -m src.etl.load_warehouse` again | every dimension 0 / 0 / 0 |
+| Integrity checks | `docker cp sql/warehouse/check_dimensions.sql hr-payroll-sqlserver:/tmp/check_dimensions.sql` then `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -d HRPayrollDW -i /tmp/check_dimensions.sql` | 8 checks, all `failures = 0`; volumes: DimDate 1826, DimLocation 5, DimDepartment 13, DimPosition 40, DimContractType 3, DimAbsenceType 6, versions 2844, employees 1602 |
+| SCD2 by example | `SELECT employee_key, valid_from, valid_to, is_current, version_number, department_key, contract_type_key, fte, change_reason FROM dwh.DimEmployee WHERE employee_id = 'E00001' ORDER BY valid_from;` | one row per row of `employment.csv` for E00001, periods touching day to day, only the last one `is_current = 1` |
+| Guard: defects without rejections | `python -m src.etl.load_staging --source data/tmp_full_defects` then `python -m src.etl.load_warehouse` | `Result: FAILED - ... stg.v_employees: 11 non-rejected rows with values that cannot be converted (first source_row 13)` (defect D05; rejecting it is stage 4) |
+| Nothing changed by the failure | `python -m src.etl.load_staging --source data/tmp_full_clean` then `python -m src.etl.load_warehouse` | every dimension 0 / 0 / 0 |
+
