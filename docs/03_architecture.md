@@ -47,19 +47,20 @@ Division of work: **Python/pandas** does file validation, typing, defect detecti
 | DimDate | static | date | Key `yyyymmdd`. Calendar, quarter, year, working-day flag (PL holidays), month-end flag, working days in month. No unknown member (Power BI date table must be contiguous). |
 
 ### Facts
-| Table | Grain | Measures | Keys |
-|-------|-------|----------|------|
-| FactPayroll | employee × month | base, bonus, allowances, overtime pay, gross, employer cost | employee_key, dept/position/location/contract keys, date_key |
-| FactEmployment | employee × month | fte, avg_fte, is_active_eom, is_hire, is_termination | same |
-| FactAttendance | employee × working day | worked hours, overtime hours | employee_key, dept key, date_key |
-| FactAbsence | absence event × month (events spanning months are **split at load**) | absence days, absence hours | employee_key, absence_type_key, date_key |
-| FactTermination | termination event | tenure days, type (voluntary/involuntary), reason | employee_key, dept key, date_key |
-| FactBudget | department × location × month | planned cost (same definition as actual: gross + employer cost) | department_key, location_key, date_key |
+| Table | Grain (primary key) | Measures | Keys |
+|-------|---------------------|----------|------|
+| FactPayroll | month × employee | base, bonus, allowances, overtime pay, gross, employer cost (rate applied once), total cost | employee_id, employee/department/position/location/contract keys, month_key |
+| FactEmployment | month × employee (derived from DimEmployee) | active_days, avg_fte, fte_eom, is_active_eom, is_hire, is_termination, age_years, tenure_months | same |
+| FactAttendance | working day × employee | regular hours, overtime hours | same, date_key |
+| FactAbsence | month × absence event (events spanning months are **split at load**, working days only) | absence days, absence hours (8 h × FTE of each day) | same + absence_type_key, start/end date keys |
+| FactTermination | termination (one per employee) | tenure days, age, type, reason, is_voluntary | same, date_key |
+| FactBudget | month × department × location | planned cost (same definition as actual: gross + employer cost) | department_key, location_key, month_key |
 
 ### Key rules
-- Facts store the **point-in-time** employee_key and department/position/location keys, resolved at load by effective date. This is what makes January costs stay with the January department after a July transfer.
+- Facts store the **point-in-time** employee_key and department/position/location/contract keys, copied from the DimEmployee version valid at the fact's date (monthly facts: the version on the last employed day of the month). This is what makes January costs stay with the January department after a July transfer. `employee_id` is kept as the durable key that defines the grain (ADR-015).
+- Monthly facts use `month_key` = date key of the 1st of the month.
 - Surrogate keys: `INT IDENTITY` (static reference dimensions: fixed keys). Unknown member row (`-1`) in every dimension except DimDate. Dimension loads never map to `-1`: an unresolved reference stops the load.
-- Every fact has a UNIQUE constraint on its grain (this enforces idempotency).
+- Every fact has its grain as the clustered primary key, date first (idempotency, appends in time order).
 - Row counts (estimate, see `04_source_data_spec.md`): FactAttendance ≈ 1.0M, FactPayroll ≈ 55k, FactEmployment ≈ 55k.
 
 ### Budget grain
@@ -113,3 +114,16 @@ Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so the
 | `sql/procedures/190_load_dimensions.sql` | `dwh.usp_load_dimensions` (all, in order) |
 | `sql/warehouse/check_dimensions.sql` | integrity checks, every check must report 0 failures |
 | `src/etl/load_warehouse.py` | runs the load procedures as the ETL login |
+
+## 8. Database objects (stage 3.3)
+
+| Object | Purpose |
+|--------|---------|
+| `sql/schema/080_etl_parameters.sql` | `etl.load_parameter`: cutoff date and employer contribution rate used by the load |
+| `sql/schema/110_dwh_facts.sql` | 6 fact tables |
+| `sql/procedures/020_etl_parameters.sql` | `etl.usp_set_load_parameters`, `etl.usp_get_load_parameters` |
+| `sql/procedures/200-250_load_fact_*.sql` | one load procedure per fact |
+| `sql/procedures/290_load_facts.sql` | `dwh.usp_load_facts`, `dwh.usp_load_warehouse` (dimensions + facts) |
+| `sql/warehouse/check_facts.sql` | 16 integrity and reconciliation checks, volumes and totals |
+| `src/etl/load_warehouse.py` | writes the parameters from `config/parameters.yml` (`--cutoff` overrides), runs the procedures |
+

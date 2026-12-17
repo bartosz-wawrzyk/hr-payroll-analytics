@@ -104,3 +104,24 @@ python -m src.generator.cli --profile full --out data/tmp_full_defects
 | Guard: defects without rejections | `python -m src.etl.load_staging --source data/tmp_full_defects` then `python -m src.etl.load_warehouse` | `Result: FAILED - ... stg.v_employees: 11 non-rejected rows with values that cannot be converted (first source_row 13)` (defect D05; rejecting it is stage 4) |
 | Nothing changed by the failure | `python -m src.etl.load_staging --source data/tmp_full_clean` then `python -m src.etl.load_warehouse` | every dimension 0 / 0 / 0 |
 
+## Stage 3.3 – facts
+
+Uses the `data/tmp_full_*` folders from stage 3.2. The database is rebuilt so that the numbers start from zero.
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Rebuild the database | `python -m src.etl.setup_db --recreate` | `OK` lines for `sql/schema/010-110` and `sql/procedures/010-290`, `Result: PASSED` |
+| Unit tests | `pytest` | `134 passed, 50 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `50 passed` (12 staging, 16 dimensions, 22 facts) |
+| First run: extract 2026-09-30 | `python -m src.etl.load_staging --source data/tmp_full_0930` then `python -m src.etl.load_warehouse --cutoff 2026-09-30` | parameters `cutoff 2026-09-30, employer rate 0.2048`; inserted: dimensions as in 3.2 (DimEmployee 2,783); FactBudget 1,854, FactEmployment 52,428, FactPayroll 51,330, FactAttendance 966,747, FactAbsence 31,523, FactTermination 540; updated, deleted, skipped 0 |
+| Second run: whole window | `python -m src.etl.load_staging --source data/tmp_full_clean` then `python -m src.etl.load_warehouse` | cutoff 2026-11-30; DimEmployee inserted 61, updated 73; deleted 0 everywhere; FactBudget inserted 0 |
+| Idempotency | `python -m src.etl.load_warehouse` again | every table 0 / 0 / 0 / 0; note the total time |
+| Fact checks | `docker cp sql/warehouse/check_facts.sql hr-payroll-sqlserver:/tmp/check_facts.sql` then `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -d HRPayrollDW -i /tmp/check_facts.sql` | 16 checks, all `failures = 0` |
+| Volumes and totals (same output) | | FactEmployment 54,530 rows, sum of avg_fte ≈ 51,769.77; FactPayroll 54,472 rows, gross 470,712,196.91, employer cost 96,401,857.41; FactAttendance 1,006,247 rows, regular 7,732,382.00 h, overtime 123,371.00 h; FactAbsence 32,822 rows, 119,602 days, 918,784.00 h; FactTermination 559 (351 voluntary); FactBudget 1,854 rows, 575,301,957.84; headcount at cutoff 1,044, FTE 1,001.50 |
+| Dimension checks still hold | run `sql/warehouse/check_dimensions.sql` as in 3.2 | 8 checks, all 0 |
+| Older cutoff refused | `python -m src.etl.load_warehouse --cutoff 2026-09-30` | `Result: FAILED - ... dwh.FactEmployment holds months after the cutoff 2026-09-30 ...` |
+| Restore parameters | `python -m src.etl.load_warehouse` | every table 0 / 0 / 0 / 0 |
+
+Expected values were computed from the generator output in Python (same seed), independently of the SQL procedures.
+

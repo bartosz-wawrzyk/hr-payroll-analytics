@@ -2,7 +2,7 @@
 
 End-to-end data analytics project on **synthetic** HR and payroll data: a reproducible Python data generator, a SQL Server data warehouse (star schema, SCD Type 2), an ETL pipeline with data-quality controls, statistical analysis and Power BI dashboards.
 
-> **Status: stage 2 of 8 complete (source data generator).** The warehouse, ETL, reports and analysis are planned and marked as such below. Nothing in this README describes a feature that does not exist yet.
+> **Status: stage 2 of 8 complete (source data generator); stage 3 in progress (3.1 staging, 3.2 dimensions, 3.3 facts done).** The warehouse, ETL, reports and analysis are planned and marked as such below. Nothing in this README describes a feature that does not exist yet.
 
 ## Project Overview
 
@@ -21,7 +21,10 @@ No central source of employment cost data, no turnover or absence monitoring, ma
 | 15 planted scenarios (seasonality, reorganizations, overruns, turnover spikes) with ground truth | **done** |
 | 14 controlled data defects with a defect log | **done** |
 | Incremental extracts (`--extract-through`) with row versions and late corrections | **done** |
-| SQL Server staging + star schema + SCD2 | planned (stage 3) |
+| SQL Server database, layer schemas, least-privilege ETL login, staging load with run log and reconciliation | **done** (stage 3.1) |
+| Typed staging views with reject list, 7 dimensions, DimEmployee SCD Type 2 with stable keys and in-place corrections | **done** (stage 3.2) |
+| 6 fact tables with point-in-time keys, cutoff handling, employer cost applied once, integrity and reconciliation checks | **done** (stage 3.3) |
+| Analytic indexes with before/after measurement, reporting views | planned (stage 3.3b-3.4) |
 | ETL: full/incremental load, idempotency, logging, rejected records | planned (stage 4) |
 | Power BI report, 7 pages, DAX measures | planned (stage 5) |
 | Statistical analysis notebook | planned (stage 6) |
@@ -29,7 +32,7 @@ No central source of employment cost data, no turnover or absence monitoring, ma
 
 ## Technology Stack
 
-Python (pandas, numpy, PyYAML), pytest, ruff, SQL Server 2022 in Docker, T-SQL (planned), Power BI / DAX (planned), Git.
+Python (pandas, numpy, PyYAML), pytest, ruff, SQL Server 2022 in Docker, T-SQL, Power BI / DAX (planned), Git.
 SQL Server was chosen over PostgreSQL deliberately; see [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md).
 
 ## System Architecture
@@ -59,7 +62,10 @@ Controlled defects D01-D14 (duplicates, missing values, impossible dates, negati
 ## Data Warehouse, ETL Pipeline, Data Quality, Business KPIs
 
 - KPI definitions, including zero denominators, partial periods and budget rules B1-B7: [`docs/02_kpi_definitions.md`](docs/02_kpi_definitions.md).
-- Warehouse, ETL and data quality rules: planned, designed in [`docs/03_architecture.md`](docs/03_architecture.md).
+- Staging (implemented): 12 `stg` tables mirroring the files, loaded in one transaction, every load logged in `etl.run_log` and reconciled per file (row count, SHA-256) in `etl.stg_load_log`.
+- Dimensions (implemented): DimDate, DimLocation, DimDepartment, DimPosition, DimContractType, DimAbsenceType and DimEmployee (SCD Type 2 derived from the HR system's effective-dated history, ADR-014). Loads are T-SQL procedures that refuse type errors, missing values, duplicates, unresolved references and broken histories before touching the warehouse.
+- Facts (implemented): FactPayroll, FactEmployment (monthly snapshot with average FTE for partial months), FactAttendance (~1M rows), FactAbsence (events split by month), FactTermination, FactBudget. Every employee fact carries the department, position, location and contract of the employee version valid at its date (ADR-015).
+- ETL validation and data quality rules: planned, designed in [`docs/03_architecture.md`](docs/03_architecture.md).
 
 ## Power BI Reports, Statistical Analysis
 
@@ -68,7 +74,8 @@ Planned (stages 5 and 6). No screenshots or results are shown before they exist.
 ## Testing
 
 ```
-pytest -v        # 68 tests: configuration, calendar, workforce, payroll, defects, extracts, determinism
+pytest -v                 # 134 unit tests: generator, script handling, staging layout, typed views, CSV rules, load parameters
+pytest -m integration     # 50 tests against SQL Server in Docker (separate test database)
 ruff check .
 ```
 
@@ -89,12 +96,23 @@ python -m src.generator.cli --profile full --extract-through 2026-09-30   # incr
 python -m src.generator.cli --profile ci --clean                          # without defects
 ```
 
+## Installation (database and staging)
+
+Requirements: Docker Desktop, Microsoft ODBC Driver 18 for SQL Server. Set `MSSQL_SA_PASSWORD`, `MSSQL_ETL_PASSWORD` and `MSSQL_TRUST_SERVER_CERTIFICATE=yes` in `.env`.
+
+```bash
+docker compose up -d                                   # SQL Server 2022, wait for status 'healthy'
+python -m src.etl.setup_db                             # database, schemas, ETL login, staging tables
+python -m src.etl.load_staging --source data/raw/full  # or data/sample
+python -m src.etl.load_warehouse                       # dimensions + facts (clean data until stage 4 validation)
+```
+
 `data/sample/` holds the `ci` profile (about 1 MB) so the repository can be explored without running anything.
 Same seed, same configuration and same dependency versions give byte-identical files (checked by the report and by tests).
 
 ## Design Decisions
 
-See [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md) (ADR-001 to ADR-009), e.g. SQL Server in Docker, hybrid ETL, one seed with an independent random stream per module, defects selected by stable hash so incremental extracts stay consistent.
+See [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md) (ADR-001 to ADR-015), e.g. SQL Server in Docker, hybrid ETL, one seed with an independent random stream per module, defects selected by stable hash so incremental extracts stay consistent.
 
 ## Limitations
 

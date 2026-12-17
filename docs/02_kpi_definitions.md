@@ -12,7 +12,7 @@ Single source of truth. DAX measures, SQL views and Python tests must all match 
 | FTE | Contract FTE of an active employee (e.g. 1.0, 0.75, 0.5). |
 | Average FTE (month) | Σ over active days (FTE × 1) / calendar days in month. Computed in ETL, stored in `FactEmployment.avg_fte`. Handles partial months. |
 | Gross pay | base salary + bonuses + allowances + overtime pay. |
-| Employer cost | gross × employer contribution rate (parameter, default 20.48%). |
+| Employer cost | gross × employer contribution rate (parameter, default 20.48%), rounded to 0.01 PLN per employee-month in `FactPayroll` (ADR-015). |
 | Total payroll cost | gross + employer cost. |
 | Scheduled hours | working days in month × 8 × avg FTE. |
 | Zero denominator | Measure returns BLANK, never 0 and never an error. |

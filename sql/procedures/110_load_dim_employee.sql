@@ -216,6 +216,6 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT dimension = N'DimEmployee', inserted = @inserted, updated = @updated, deleted = @deleted;
+    SELECT table_name = N'DimEmployee', inserted = @inserted, updated = @updated, deleted = @deleted, skipped = 0;
 END;
 GO

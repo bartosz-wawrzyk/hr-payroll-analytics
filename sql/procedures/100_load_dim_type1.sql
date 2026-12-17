@@ -5,7 +5,7 @@
       1. guards outside the transaction: type errors, empty source, missing required values, duplicate keys;
          each failure raises an error with the view, the count and the first offending row (error 501xx),
       2. one transaction: UPDATE changed members, INSERT new members. Members are never deleted.
-      3. one result row: dimension, inserted, updated, deleted.
+      3. one result row: table_name, inserted, updated, deleted, skipped (always 0 for dimensions).
     Change detection uses EXISTS (SELECT source EXCEPT SELECT target), which treats NULL = NULL as equal.
     Explicit UPDATE / INSERT instead of MERGE: easier to read and test, and avoids MERGE's known defects.
 */
@@ -107,7 +107,7 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT dimension = N'DimDate', inserted = @inserted, updated = @updated, deleted = 0;
+    SELECT table_name = N'DimDate', inserted = @inserted, updated = @updated, deleted = 0, skipped = 0;
 END;
 GO
 
@@ -162,7 +162,7 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT dimension = N'DimLocation', inserted = @inserted, updated = @updated, deleted = 0;
+    SELECT table_name = N'DimLocation', inserted = @inserted, updated = @updated, deleted = 0, skipped = 0;
 END;
 GO
 
@@ -223,7 +223,7 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT dimension = N'DimDepartment', inserted = @inserted, updated = @updated, deleted = 0;
+    SELECT table_name = N'DimDepartment', inserted = @inserted, updated = @updated, deleted = 0, skipped = 0;
 END;
 GO
 
@@ -292,6 +292,6 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT dimension = N'DimPosition', inserted = @inserted, updated = @updated, deleted = 0;
+    SELECT table_name = N'DimPosition', inserted = @inserted, updated = @updated, deleted = 0, skipped = 0;
 END;
 GO
