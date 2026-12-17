@@ -38,13 +38,24 @@ class DbSettings:
     etl_user: str
     etl_password: str = field(repr=False)
     sa_password: str = field(repr=False)
+    report_user: str = "hr_report"
+    report_password: str = field(default="", repr=False)
 
     def with_database(self, database: str) -> DbSettings:
         return replace(self, database=validate_identifier(database, "database"))
 
-    def connection_string(self, *, admin: bool, database: str | None = None) -> str:
-        """ODBC connection string. admin=True uses `sa` (setup only), otherwise the least-privilege ETL login."""
-        user, password = ("sa", self.sa_password) if admin else (self.etl_user, self.etl_password)
+    def connection_string(self, *, admin: bool, database: str | None = None, report: bool = False) -> str:
+        """ODBC connection string for one of three logins (ADR-012, ADR-017):
+        admin=True -> `sa` (setup, checks, benchmark); report=True -> read-only report login (rpt views only);
+        otherwise the least-privilege ETL login."""
+        if admin and report:
+            raise SettingsError("admin and report are exclusive")
+        if admin:
+            user, password = "sa", self.sa_password
+        elif report:
+            user, password = self.report_user, self.report_password
+        else:
+            user, password = self.etl_user, self.etl_password
         if not password:
             raise SettingsError(f"Password for {user} is empty; set it in .env")
         parts = {
@@ -83,4 +94,6 @@ def load_settings(env_file: Path | None = None) -> DbSettings:
         etl_user=validate_identifier(_require("MSSQL_ETL_USER"), "MSSQL_ETL_USER"),
         etl_password=_require("MSSQL_ETL_PASSWORD"),
         sa_password=os.environ.get("MSSQL_SA_PASSWORD", ""),
+        report_user=validate_identifier(os.environ.get("MSSQL_REPORT_USER", "hr_report").strip(), "MSSQL_REPORT_USER"),
+        report_password=os.environ.get("MSSQL_REPORT_PASSWORD", ""),
     )

@@ -4,7 +4,7 @@
     python -m src.etl.setup_db --database HRPayrollDW_test
     python -m src.etl.setup_db --recreate          # drop the database first (all data is lost)
 
-Steps: (1) create the database if missing, (2) create the ETL login or reset its password to the value in .env,
+Steps: (1) create the database if missing, (2) create the ETL and report logins or reset their passwords to .env,
 (3) run sql/schema/*.sql, sql/procedures/*.sql, then sql/indexes/*.sql, each in file-name order, inside the database
     (sql/indexes/experiments/ is not part of the setup).
 Every step is idempotent.
@@ -71,10 +71,17 @@ def schema_scripts(directories: tuple[Path, ...] = SCRIPT_DIRS) -> list[Path]:
 
 
 def setup_database(settings: DbSettings, *, recreate: bool = False, log=print) -> None:
-    if settings.etl_user.lower() == "sa":
-        raise SettingsError("MSSQL_ETL_USER must not be sa: the ETL uses its own least-privilege login")
-    if len(settings.etl_password) > 128:
-        raise SettingsError("MSSQL_ETL_PASSWORD is longer than 128 characters")
+    logins = [("MSSQL_ETL", settings.etl_user, settings.etl_password),
+              ("MSSQL_REPORT", settings.report_user, settings.report_password)]
+    for prefix, user, password in logins:
+        if user.lower() == "sa":
+            raise SettingsError(f"{prefix}_USER must not be sa: every application has its own least-privilege login")
+        if not password:
+            raise SettingsError(f"{prefix}_PASSWORD is not set (see .env.example)")
+        if len(password) > 128:
+            raise SettingsError(f"{prefix}_PASSWORD is longer than 128 characters")
+    if settings.etl_user.lower() == settings.report_user.lower():
+        raise SettingsError("MSSQL_ETL_USER and MSSQL_REPORT_USER must be different logins")
 
     with connection(settings, admin=True, database="master", autocommit=True) as conn:
         if recreate:
@@ -82,10 +89,11 @@ def setup_database(settings: DbSettings, *, recreate: bool = False, log=print) -
             log(f"  dropped database {settings.database}")
         execute(conn, _CREATE_DATABASE, settings.database)
         log(f"  database {settings.database}: ready")
-        execute(conn, _UPSERT_LOGIN, settings.etl_user, settings.etl_password)
-        log(f"  login {settings.etl_user}: created or password reset")
+        for _, user, password in logins:
+            execute(conn, _UPSERT_LOGIN, user, password)
+            log(f"  login {user}: created or password reset")
 
-    variables = {"ETL_USER": settings.etl_user}
+    variables = {"ETL_USER": settings.etl_user, "REPORT_USER": settings.report_user}
     # autocommit: ALTER DATABASE cannot run inside a user transaction; the scripts are idempotent instead.
     with connection(settings, admin=True, autocommit=True) as conn:
         for script in schema_scripts():

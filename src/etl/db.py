@@ -1,6 +1,7 @@
 """Connections and execution of T-SQL script files.
 
-Script files follow sqlcmd conventions, so they also run with `sqlcmd -i file.sql -v ETL_USER=hr_etl`:
+Script files follow sqlcmd conventions, so they also run with
+`sqlcmd -I -i file.sql -v ETL_USER=hr_etl REPORT_USER=hr_report`:
   - batches are separated by a line containing only `GO`,
   - `$(NAME)` is replaced by a variable value.
 """
@@ -27,13 +28,15 @@ class ScriptError(RuntimeError):
 
 @contextmanager
 def connection(
-    settings: DbSettings, *, admin: bool = False, database: str | None = None, autocommit: bool = False
+    settings: DbSettings, *, admin: bool = False, database: str | None = None, autocommit: bool = False,
+    report: bool = False,
 ) -> Iterator[pyodbc.Connection]:
     """Open a connection and always close it. (pyodbc's own `with conn:` commits but does not close.)
 
     Without autocommit, uncommitted work is rolled back on close.
     """
-    conn = pyodbc.connect(settings.connection_string(admin=admin, database=database), autocommit=autocommit)
+    conn = pyodbc.connect(settings.connection_string(admin=admin, database=database, report=report),
+                          autocommit=autocommit)
     try:
         yield conn
     finally:

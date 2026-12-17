@@ -161,3 +161,18 @@ Each command DROPS and rebuilds the working database from `data/tmp_full_0930` a
 | Rowgroup states | `SELECT rg.state_desc, COUNT(*) AS rowgroups, SUM(rg.total_rows) AS total_rows, CAST(SUM(rg.size_in_bytes) / 1048576.0 AS DECIMAL(8,1)) AS mb FROM sys.dm_db_column_store_row_group_physical_stats rg WHERE rg.object_id = OBJECT_ID('dwh.FactAttendance') GROUP BY rg.state_desc;` | no `OPEN` or `CLOSED`; `COMPRESSED` 2 rowgroups, 1,006,247 rows, ≈ 1.8 MB; possibly `TOMBSTONE` (here 1 group, 39,500 rows), removed later by the tuple mover. Run with `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -d HRPayrollDW -W -s " \| " -Q "<query>"` |
 | Fact checks | `sql/warehouse/check_facts.sql` as in 3.3 | 16 checks, all 0 |
 
+## Stage 3.4 – reporting layer
+
+Prerequisite: `.env` contains `MSSQL_REPORT_USER=hr_report` and `MSSQL_REPORT_PASSWORD=` (complex, 8+ characters, different from the ETL password).
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `143 passed, 82 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `82 passed` (adds 28: report login reads all 15 views and nothing else, ETL login cannot read rpt, band boundaries, parameters, unbudgeted cost = 25 cells in ci) |
+| Database | `python -m src.etl.setup_db --recreate`, then the four load commands of stage 3.3b | `login hr_report: created or password reset`, `OK` for `120_rpt_views.sql`; same counts as 3.3 |
+| Reporting checks | `docker cp sql/warehouse/check_rpt.sql hr-payroll-sqlserver:/tmp/check_rpt.sql` then `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -d HRPayrollDW -i /tmp/check_rpt.sql -W -s " \| "` | 8 checks, all 0; rows: Calendar 1826, Employee 2845, Department 14, Position 41, Location 6, ContractType 4, AbsenceType 7, Payroll 54472, Employment 54530, Attendance 1006247, Absence 32822, Termination 559, Budget 1854, UnbudgetedCost 0, LoadParameters 1 |
+| Report login works | `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U hr_report -d HRPayrollDW -W -Q "SELECT * FROM rpt.LoadParameters;"` (password = MSSQL_REPORT_PASSWORD) | one row: 2026-11-30, 20261130, 20261101, .204800, config/parameters.yml |
+| Report login is read-only | same command with `-Q "SELECT TOP 1 * FROM dwh.FactPayroll;"` | `The SELECT permission was denied on the object 'FactPayroll'` |
+| Power BI (optional now, required in stage 5) | Power BI Desktop → Get data → SQL Server → `localhost,1433`, `HRPayrollDW`, Import, Database login `hr_report` | navigator shows the 15 views of schema `rpt`, no other schema has readable objects |
+

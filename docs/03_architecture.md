@@ -138,3 +138,13 @@ Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so the
 | `src/performance/benchmark.py`, `experiment.py` | benchmark runner and the end-to-end experiment per variant |
 | `docs/08_performance_report.md` | results and decision |
 
+## 10. Database objects (stage 3.4)
+
+| Object | Purpose |
+|--------|---------|
+| `sql/schema/120_rpt_views.sql` | 15 views in `rpt`, band functions `dwh.itvf_age_band`, `dwh.itvf_tenure_band` (ADR-017) |
+| `sql/schema/030_security.sql` | role `report_reader` (SELECT on `rpt`) and the report user |
+| `sql/warehouse/check_rpt.sql` | 8 checks of the reporting layer, rows per view |
+
+Power BI model (stage 5): facts `Payroll`, `Employment`, `Attendance`, `Absence`, `Termination`, `Budget` related to `Calendar` (`month_key`/`date_key` → `date_key`), `Department`, `Position`, `Location`, `ContractType`; employee facts also to `Employee` (`employee_key`) and `Absence` to `AbsenceType`. `Budget` relates only to `Calendar`, `Department`, `Location` (rule B2). `Absence.start_date_key`/`end_date_key` are inactive relationships. `LoadParameters` and `UnbudgetedCost` have no relationships.
+

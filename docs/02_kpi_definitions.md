@@ -123,3 +123,13 @@ Budget exists at **department × location × month** grain. A variance is shown 
 Tests (stage 7): filter by position → BLANK; year selection with 11 closed months → budget covers 11 months; department with actual but no budget → BLANK variance and listed as unbudgeted; sum of department variances = company variance.
 
 Planned overruns in the generator are written to the generator's ground-truth log, so the analysis can be verified against known injected overruns.
+
+## 6. Bands (reporting layer)
+
+Categorizations used by several report pages, defined once in SQL (`dwh.itvf_age_band`, `dwh.itvf_tenure_band`, exposed in `rpt.Employment` and `rpt.Termination`, each with a sort-order column). Age and tenure are taken on the last employed day of the month (snapshot) or on the termination date.
+
+| Band | Values (lower bound inclusive) |
+|------|--------------------------------|
+| Age | < 25 · 25-34 · 35-44 · 45-54 · 55+ |
+| Tenure (full months since hire) | < 1 year (< 12) · 1-3 years (12-35) · 3-5 years (36-59) · 5-10 years (60-119) · 10+ years (120+) |
+

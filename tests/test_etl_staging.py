@@ -61,7 +61,8 @@ def test_scripts_run_tables_first_then_procedures_each_in_numbered_order():
         names = [p.name for p in scripts if p.parent.name == folder]
         assert names == sorted(names)
     for script in scripts:
-        assert split_batches(render(script.read_text(encoding="utf-8"), {"ETL_USER": "hr_etl"}))
+        variables = {"ETL_USER": "hr_etl", "REPORT_USER": "hr_report"}
+        assert split_batches(render(script.read_text(encoding="utf-8"), variables))
 
 
 # --- settings --------------------------------------------------------------------------------------------------
@@ -76,6 +77,16 @@ def test_connection_string_quotes_password_and_never_shows_it_in_repr():
     s = settings()
     assert "PWD={a;b}}c=d}" in s.connection_string(admin=False)
     assert "a;b" not in repr(s)
+
+
+def test_three_logins_have_their_own_credentials():
+    s = settings(sa_password="admin", report_password="viewer")
+    assert "UID=sa;" in s.connection_string(admin=True)
+    assert "UID=hr_report;PWD={viewer}" in s.connection_string(admin=False, report=True)
+    assert "UID=hr_etl;" in s.connection_string(admin=False)
+    assert "viewer" not in repr(s)
+    with pytest.raises(SettingsError):
+        s.connection_string(admin=True, report=True)
 
 
 def test_empty_admin_password_is_an_error():
@@ -185,3 +196,15 @@ def test_injected_bad_dates_reach_staging_unchanged():
         columns = ddl_layout()[file][2:]
         values = {value for row in all_rows(SAMPLE / f"{file}.csv", columns) for value in row[1:]}
         assert {entry["injected_value"] for entry in d05 if entry["file"] == file} <= values
+
+
+# --- reporting layer -------------------------------------------------------------------------------------------
+
+def test_reporting_layer_has_one_view_per_table_and_hides_technical_and_personal_columns():
+    text = (REPO_ROOT / "sql" / "schema" / "120_rpt_views.sql").read_text(encoding="utf-8")
+    views = set(re.findall(r"CREATE OR ALTER VIEW rpt\.(\w+)", text))
+    assert views == {"LoadParameters", "Calendar", "Employee", "Department", "Position", "Location", "ContractType",
+                     "AbsenceType", "Payroll", "Employment", "Attendance", "Absence", "Termination", "Budget",
+                     "UnbudgetedCost"}
+    assert not re.search(r"\bdw_\w+", text)
+    assert "birth_date" not in text

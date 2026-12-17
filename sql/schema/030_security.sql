@@ -30,3 +30,23 @@ GO
 ALTER USER [$(ETL_USER)] WITH LOGIN = [$(ETL_USER)];
 ALTER ROLE etl_writer ADD MEMBER [$(ETL_USER)];
 GO
+
+/*
+    Read-only access for Power BI (ADR-017): role report_reader may SELECT the views of schema rpt and nothing
+    else. The views read dwh and etl through ownership chaining (same owner dbo), so the report login needs and
+    has no permission on the tables themselves.
+*/
+IF DATABASE_PRINCIPAL_ID(N'report_reader') IS NULL
+    CREATE ROLE report_reader AUTHORIZATION dbo;
+GO
+
+GRANT SELECT ON SCHEMA::rpt TO report_reader;
+GO
+
+IF DATABASE_PRINCIPAL_ID(N'$(REPORT_USER)') IS NULL
+    CREATE USER [$(REPORT_USER)] FOR LOGIN [$(REPORT_USER)];
+GO
+
+ALTER USER [$(REPORT_USER)] WITH LOGIN = [$(REPORT_USER)];
+ALTER ROLE report_reader ADD MEMBER [$(REPORT_USER)];
+GO
