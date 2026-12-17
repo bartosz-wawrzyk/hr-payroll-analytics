@@ -193,6 +193,18 @@ def test_check_script_reports_no_failures(db, loaded):
     assert [name for name, failures in checks if failures != 0] == []
 
 
+def test_columnstore_holds_only_compressed_rowgroups_after_a_load(db, loaded):
+    """ADR-016: the load compresses its delta rowgroups, so queries read the columnstore, not row by row."""
+    states = dict(query(db, """
+        SELECT rg.state_desc, COUNT(*)
+        FROM sys.dm_db_column_store_row_group_physical_stats AS rg
+        JOIN sys.indexes AS i ON i.object_id = rg.object_id AND i.index_id = rg.index_id
+        WHERE i.name = N'NCCI_FactAttendance'
+        GROUP BY rg.state_desc;"""))
+    assert states.get("COMPRESSED", 0) >= 1
+    assert states.get("OPEN", 0) == 0 and states.get("CLOSED", 0) == 0
+
+
 def test_second_run_changes_nothing(db, loaded):
     changes = run_load(db, "all", CUTOFF, log=quiet)
     assert all((c.inserted, c.updated, c.deleted) == (0, 0, 0) for c in changes), changes

@@ -2,7 +2,7 @@
 
 End-to-end data analytics project on **synthetic** HR and payroll data: a reproducible Python data generator, a SQL Server data warehouse (star schema, SCD Type 2), an ETL pipeline with data-quality controls, statistical analysis and Power BI dashboards.
 
-> **Status: stage 2 of 8 complete (source data generator); stage 3 in progress (3.1 staging, 3.2 dimensions, 3.3 facts done).** The warehouse, ETL, reports and analysis are planned and marked as such below. Nothing in this README describes a feature that does not exist yet.
+> **Status: stage 2 of 8 complete (source data generator); stage 3 in progress (3.1 staging, 3.2 dimensions, 3.3 facts, 3.3b indexing done).** The warehouse, ETL, reports and analysis are planned and marked as such below. Nothing in this README describes a feature that does not exist yet.
 
 ## Project Overview
 
@@ -24,7 +24,8 @@ No central source of employment cost data, no turnover or absence monitoring, ma
 | SQL Server database, layer schemas, least-privilege ETL login, staging load with run log and reconciliation | **done** (stage 3.1) |
 | Typed staging views with reject list, 7 dimensions, DimEmployee SCD Type 2 with stable keys and in-place corrections | **done** (stage 3.2) |
 | 6 fact tables with point-in-time keys, cutoff handling, employer cost applied once, integrity and reconciliation checks | **done** (stage 3.3) |
-| Analytic indexes with before/after measurement, reporting views | planned (stage 3.3b-3.4) |
+| Analytic indexing chosen by measurement: baseline vs B-tree vs columnstore, ETL cost included ([Performance Report](docs/08_performance_report.md)) | **done** (stage 3.3b) |
+| Reporting views for Power BI | planned (stage 3.4) |
 | ETL: full/incremental load, idempotency, logging, rejected records | planned (stage 4) |
 | Power BI report, 7 pages, DAX measures | planned (stage 5) |
 | Statistical analysis notebook | planned (stage 6) |
@@ -74,8 +75,8 @@ Planned (stages 5 and 6). No screenshots or results are shown before they exist.
 ## Testing
 
 ```
-pytest -v                 # 134 unit tests: generator, script handling, staging layout, typed views, CSV rules, load parameters
-pytest -m integration     # 50 tests against SQL Server in Docker (separate test database)
+pytest -v                 # 141 unit tests: generator, scripts, staging layout, typed views, CSV rules, load parameters, benchmark parsing
+pytest -m integration     # 54 tests against SQL Server in Docker (separate test database)
 ruff check .
 ```
 
@@ -112,7 +113,7 @@ Same seed, same configuration and same dependency versions give byte-identical f
 
 ## Design Decisions
 
-See [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md) (ADR-001 to ADR-015), e.g. SQL Server in Docker, hybrid ETL, one seed with an independent random stream per module, defects selected by stable hash so incremental extracts stay consistent.
+See [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md) (ADR-001 to ADR-016), e.g. SQL Server in Docker, hybrid ETL, one seed with an independent random stream per module, defects selected by stable hash so incremental extracts stay consistent.
 
 ## Limitations
 

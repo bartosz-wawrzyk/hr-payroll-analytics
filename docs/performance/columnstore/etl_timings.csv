@@ -1,0 +1,9 @@
+step,seconds
+rebuild database,0.68
+create variant indexes (empty tables),0.0
+staging load: extract 2026-09-30,9.08
+warehouse load: extract (inserts),10.59
+staging load: whole window,9.41
+warehouse load: whole window (incr.),7.89
+warehouse load: idempotent re-run,5.63
+post-load index maintenance,1.65

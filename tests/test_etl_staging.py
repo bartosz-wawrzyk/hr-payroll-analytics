@@ -55,8 +55,9 @@ def test_render_replaces_known_and_rejects_unknown_variables():
 def test_scripts_run_tables_first_then_procedures_each_in_numbered_order():
     scripts = schema_scripts()
     folders = [p.parent.name for p in scripts]
-    assert folders == sorted(folders, key=["schema", "procedures"].index)  # all schema before all procedures
-    for folder in ("schema", "procedures"):
+    assert folders == sorted(folders, key=["schema", "procedures", "indexes"].index)  # tables, procedures, indexes
+    assert all("experiments" not in p.parts for p in scripts)
+    for folder in ("schema", "procedures", "indexes"):
         names = [p.name for p in scripts if p.parent.name == folder]
         assert names == sorted(names)
     for script in scripts:

@@ -85,7 +85,7 @@ Boundary staging → warehouse (ADR-013): the warehouse reads only typed views `
 
 ## 5. Repository layers mapping
 
-`src/generator` → source · `sql/schema` → stg/etl/dwh tables and views · `sql/procedures` → load procedures (incl. SCD2) · `sql/warehouse` → read-only integrity checks · `src/etl`, `src/validation` → ETL · `sql/queries` → analytics · `sql/indexes` → optimization · `powerbi/` → BI.
+`src/generator` → source · `sql/schema` → stg/etl/dwh tables and views · `sql/procedures` → load procedures (incl. SCD2) · `sql/warehouse` → read-only integrity checks · `src/etl`, `src/validation` → ETL · `sql/queries` → analytics (`sql/queries/benchmark` = queries measured in the performance report) · `src/performance` → benchmark runner and index experiments · `sql/indexes/experiments` → candidate index variants · `sql/indexes` → optimization · `powerbi/` → BI.
 
 ## 6. Database objects (stage 3.1)
 
@@ -126,4 +126,15 @@ Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so the
 | `sql/procedures/290_load_facts.sql` | `dwh.usp_load_facts`, `dwh.usp_load_warehouse` (dimensions + facts) |
 | `sql/warehouse/check_facts.sql` | 16 integrity and reconciliation checks, volumes and totals |
 | `src/etl/load_warehouse.py` | writes the parameters from `config/parameters.yml` (`--cutoff` overrides), runs the procedures |
+
+## 9. Database objects (stage 3.3b)
+
+| Object | Purpose |
+|--------|---------|
+| `sql/indexes/010_fact_attendance_columnstore.sql` | `NCCI_FactAttendance` (ADR-016), created by `setup_db` after the procedures |
+| `sql/procedures/280_maintain_columnstore.sql` | `dwh.usp_maintain_columnstore`, called at the end of `dwh.usp_load_facts` |
+| `sql/indexes/experiments/` | measured variants (`btree.sql`, `columnstore.sql`, `drop.sql`), not part of the setup |
+| `sql/queries/benchmark/` | 7 measured report queries |
+| `src/performance/benchmark.py`, `experiment.py` | benchmark runner and the end-to-end experiment per variant |
+| `docs/08_performance_report.md` | results and decision |
 

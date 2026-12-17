@@ -125,3 +125,39 @@ Uses the `data/tmp_full_*` folders from stage 3.2. The database is rebuilt so th
 
 Expected values were computed from the generator output in Python (same seed), independently of the SQL procedures.
 
+## Stage 3.3b – baseline measurement (before analytic indexes)
+
+The working database must hold the full clean load from stage 3.3 (cutoff 2026-11-30).
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `139 passed, 51 deselected` |
+| Integration tests | `pytest -m integration` | `51 passed` (adds: all 7 benchmark queries run, statistics and plans captured) |
+| Baseline | `python -m src.performance.benchmark --label baseline` | 7 lines (rows, reads, cpu, elapsed), `Result: PASSED - 7 queries`; files `docs/performance/baseline/summary.md`, `results.csv`, `plans/*.sqlplan` |
+
+Method: warm cache, 1 warm-up and 5 measured runs per query, medians. Logical reads are the comparable metric (independent of the machine and its load); times are indicative only.
+
+## Stage 3.3b – index experiments
+
+Each command DROPS and rebuilds the working database from `data/tmp_full_0930` and `data/tmp_full_clean`, creates the variant's indexes, runs the same loads with timings, then the benchmark. Run them in this order, one after another.
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `141 passed, 53 deselected` |
+| Integration tests | `pytest -m integration` | `53 passed` (adds: both variants apply, ETL idempotent with them, every query returns the same rows) |
+| Variant baseline | `python -m src.performance.experiment --variant baseline --recreate-database` | timed steps, 7 benchmark lines, `Result: PASSED`; `docs/performance/baseline/summary.md` ends with "ETL timings" |
+| Variant btree | `python -m src.performance.experiment --variant btree --recreate-database` | same; Fact indexes list `IX_FactAttendance_employee`, `IX_FactAttendance_department` |
+| Variant columnstore | `python -m src.performance.experiment --variant columnstore --recreate-database` | same; Fact indexes list `NCCI_FactAttendance` (measured before adoption with a separate post-load step; since ADR-016 the warehouse load compresses itself) |
+
+## Stage 3.3b – adopted columnstore index
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `141 passed, 54 deselected` |
+| Integration tests | `pytest -m integration` | `54 passed` (adds: after a load the columnstore holds no OPEN/CLOSED delta rowgroups) |
+| Rebuild with the index | `python -m src.etl.setup_db --recreate` | `OK` lines also for `sql/procedures/280_maintain_columnstore.sql` and `sql/indexes/010_fact_attendance_columnstore.sql` |
+| Loads | `python -m src.etl.load_staging --source data/tmp_full_0930`, `python -m src.etl.load_warehouse --cutoff 2026-09-30`, `python -m src.etl.load_staging --source data/tmp_full_clean`, `python -m src.etl.load_warehouse` | same counts as stage 3.3 |
+| Final benchmark | `python -m src.performance.benchmark --label final` | logical reads q02 ≈ 253, q03 ≈ 276, q04 ≈ 342 (user's run 2026-12-17), others as baseline (956, 600, 447, 997); Fact indexes list `NCCI_FactAttendance` |
+| Rowgroup states | `SELECT rg.state_desc, COUNT(*) AS rowgroups, SUM(rg.total_rows) AS total_rows, CAST(SUM(rg.size_in_bytes) / 1048576.0 AS DECIMAL(8,1)) AS mb FROM sys.dm_db_column_store_row_group_physical_stats rg WHERE rg.object_id = OBJECT_ID('dwh.FactAttendance') GROUP BY rg.state_desc;` | no `OPEN` or `CLOSED`; `COMPRESSED` 2 rowgroups, 1,006,247 rows, ≈ 1.8 MB; possibly `TOMBSTONE` (here 1 group, 39,500 rows), removed later by the tuple mover. Run with `docker exec -it hr-payroll-sqlserver /opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -d HRPayrollDW -W -s " \| " -Q "<query>"` |
+| Fact checks | `sql/warehouse/check_facts.sql` as in 3.3 | 16 checks, all 0 |
+

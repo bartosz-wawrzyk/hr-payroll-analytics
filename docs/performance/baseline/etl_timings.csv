@@ -1,0 +1,7 @@
+step,seconds
+rebuild database,0.56
+staging load: extract 2026-09-30,8.74
+warehouse load: extract (inserts),8.06
+staging load: whole window,8.94
+warehouse load: whole window (incr.),7.23
+warehouse load: idempotent re-run,5.2

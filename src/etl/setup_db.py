@@ -5,7 +5,8 @@
     python -m src.etl.setup_db --recreate          # drop the database first (all data is lost)
 
 Steps: (1) create the database if missing, (2) create the ETL login or reset its password to the value in .env,
-(3) run sql/schema/*.sql, then sql/procedures/*.sql, each in file-name order, inside the database.
+(3) run sql/schema/*.sql, sql/procedures/*.sql, then sql/indexes/*.sql, each in file-name order, inside the database
+    (sql/indexes/experiments/ is not part of the setup).
 Every step is idempotent.
 """
 
@@ -20,8 +21,9 @@ import pyodbc
 from src.etl.db import ScriptError, connection, execute, run_script
 from src.etl.settings import REPO_ROOT, DbSettings, SettingsError, load_settings
 
-# Tables and views first, then procedures (they reference the tables). Order inside a folder = file name.
-SCRIPT_DIRS = (REPO_ROOT / "sql" / "schema", REPO_ROOT / "sql" / "procedures")
+# Tables and views first, then procedures (they reference the tables), then analytic indexes.
+# Order inside a folder = file name; subfolders are not included.
+SCRIPT_DIRS = (REPO_ROOT / "sql" / "schema", REPO_ROOT / "sql" / "procedures", REPO_ROOT / "sql" / "indexes")
 
 # Names and the password travel as parameters and are quoted by QUOTENAME inside SQL Server: no injection,
 # no password in any script file. QUOTENAME returns NULL above 128 characters, hence the length check in Python.

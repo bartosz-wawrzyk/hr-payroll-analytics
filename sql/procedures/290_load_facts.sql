@@ -15,6 +15,7 @@ BEGIN
     EXEC dwh.usp_load_fact_attendance;
     EXEC dwh.usp_load_fact_absence;
     EXEC dwh.usp_load_fact_termination;
+    EXEC dwh.usp_maintain_columnstore;   -- compress rows loaded into columnstore delta groups (ADR-016)
 END;
 GO
 
