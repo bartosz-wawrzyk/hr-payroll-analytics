@@ -176,3 +176,21 @@ Prerequisite: `.env` contains `MSSQL_REPORT_USER=hr_report` and `MSSQL_REPORT_PA
 | Report login is read-only | same command with `-Q "SELECT TOP 1 * FROM dwh.FactPayroll;"` | `The SELECT permission was denied on the object 'FactPayroll'` |
 | Power BI (optional now, required in stage 5) | Power BI Desktop → Get data → SQL Server → `localhost,1433`, `HRPayrollDW`, Import, Database login `hr_report` | navigator shows the 15 views of schema `rpt`, no other schema has readable objects |
 
+
+## Stage 4.1 – data validation
+
+The defect data set is loaded into the test database, so the working database keeps the clean load.
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `182 passed, 90 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `90 passed` (adds 8: stored rejections, warehouse content, check scripts, repeated validation, quality gate, history of rejections) |
+| Working database: new procedure | `python -m src.etl.setup_db` | `OK` also for `sql/procedures/030_etl_rejects.sql`, `Result: PASSED` |
+| Test database | `python -m src.etl.setup_db --database HRPayrollDW_test --recreate` | `Result: PASSED` |
+| Load the defects | `python -m src.etl.load_staging --source data/tmp_full_defects --database HRPayrollDW_test` | `Result: PASSED - ... 12 files` |
+| Validate | `python -m src.validation.validate_staging --database HRPayrollDW_test` | rejected: employees 58, employment 111, salary_history 217, terminations 18, payroll 3,889, attendance 47,213, absences 1,578, others 0; `Result: PASSED - ... 53,084 of ... rows rejected` |
+| Load the warehouse | `python -m src.etl.load_warehouse --database HRPayrollDW_test` | inserted: DimEmployee 2,733; FactBudget 1,854, FactEmployment 52,495, FactPayroll 51,130, FactAttendance 959,178, FactAbsence 31,130, FactTermination 541 |
+| Checks and totals | `check_facts.sql` as in 3.3 with `-d HRPayrollDW_test` | 16 checks, all 0; sum of avg_fte ≈ 49,902.21; gross 442,915,511.09; employer cost 90,709,096.38; regular 7,380,316.00 h, overtime 117,969.00 h; absence 113,438 days, 872,824.00 h; 343 voluntary; headcount 1,010, FTE 969.50 |
+
+Warehouse numbers were computed in Python from the clean files and `defect_log.csv`, without using the validation code.

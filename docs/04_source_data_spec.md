@@ -168,7 +168,7 @@ Implementation (`src/generator/defects.py`):
 - `ground_truth/defect_log.csv` is written only when defects are on. `--clean` exports the model output without defects (for KPI control tests).
 - `check_defects` finds D01, D02, D04, D07, D09, D12, D14 on the exported tables with independent rules and requires the count to equal the log.
 
-ETL policy: records are never silently corrected. Exact duplicates keep the first row and reject the rest; every other defect is rejected with its rule code.
+ETL policy: records are never silently corrected. Exact duplicates keep the first row and reject the rest; conflicting rows for one key (D02) are all rejected; every other defect is rejected with its rule code.
 
 ## 6. Reproducibility and incremental extracts
 

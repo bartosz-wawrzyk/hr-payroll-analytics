@@ -101,3 +101,14 @@ Format: context → decision → consequences. Status: **Accepted** unless noted
 - **Why:** a stable contract lets the warehouse change without breaking the report; the report login cannot read staging, run loads or see personal columns; Power BI and SQL use the same cutoff (`rpt.LoadParameters`) instead of a value typed into the report.
 - **Consequences:** `rpt.Employee` carries no keys to other dimensions: department, position, location and contract are related directly to the facts (no snowflake, no ambiguous filter paths in the model). Every new column for the report is an explicit view change, checked by `sql/warehouse/check_rpt.sql`.
 
+
+## ADR-018: Validation: one code per record, whole-employee exclusion, quality gate
+- **Context:** ADR-013 leaves the decision about validity to Python. Rejecting a single employment period leaves a gap that the SCD2 guard refuses, and some rows break two rules at once (15 of the 144 attendance rows on an absence day also exceed 8 h x FTE).
+- **Decision (confirmed with the user):**
+  - A record gets one code, the first rule it breaks; records are compared only with valid records.
+  - An error in `employees` or `employment` excludes the whole employee; the remaining valid rows get code C01 with the root cause.
+  - Conflicting rows for one key (D02) are all rejected.
+  - The run stops when more than 10 % of a file is rejected (`quality.max_rejected_share`).
+  - Power BI and the analysis use the warehouse loaded from clean data; the defect data set goes to the test database.
+- **Why:** one code makes the result comparable with the injected defects. Nothing in the source says which of two conflicting amounts is right, so keeping one would be a guess. Mapping a bad period to an "Unknown" department would repair only a missing or unknown department, not dates, overlaps or FTE.
+- **Consequences:** exclusion is expensive: 51 employees (3.2 %) and, together with payroll errors, 5.9 % of gross pay in the defect data set. C01 rows are stored without a copy of their content. In an incremental load an employee who was valid before can be excluded later; removing the facts already loaded is part of stage 4.2.

@@ -75,7 +75,7 @@ FactBudget has no position or contract-type key. Budget measures return BLANK wh
 | Idempotency | MERGE on business key + unique grain constraints |
 | Transactions | One transaction per target table; any failure → rollback, run marked FAILED |
 | Recovery | Re-run after failure resumes safely because loads are idempotent |
-| Rejects | `etl.rejected_records`: run_id, source, row payload, rule_code, reason |
+| Rejects | `etl.rejected_records`: run_id, source, row payload, rule_code, reason; written by `src/validation` (ADR-018), replaced per batch through `etl.usp_clear_rejected_records` |
 | Logging | `etl.run_log`: run_id, start, end, duration, status, rows_read/loaded/rejected, error_message |
 | Scheduling | Windows Task Scheduler → `python -m src.etl.run` |
 
@@ -105,7 +105,7 @@ Scripts follow sqlcmd conventions (`GO` batches, `$(ETL_USER)` variable), so the
 
 | Object | Purpose |
 |--------|---------|
-| `sql/schema/060_etl_rejects.sql` | `etl.rejected_records` (filled in stage 4) |
+| `sql/schema/060_etl_rejects.sql` | `etl.rejected_records` (filled by `src/validation`, rules in `05_data_quality_rules.md`) |
 | `sql/schema/070_staging_views.sql` | 12 typed views `stg.v_*` |
 | `sql/schema/100_dwh_dimensions.sql` | 7 dimensions, unknown members, static contract and absence types |
 | `sql/procedures/010_etl_assertions.sql` | `etl.usp_assert_no_type_errors` |

@@ -85,6 +85,9 @@ defects:
     payroll_share: 0.003
     employment_share: 0.005
 
+quality:
+  max_rejected_share: 0.10         # the ETL stops when a larger share of any source file is rejected
+
 # Profiles override the sections above. Select with: --profile full|ci
 profiles:
   full:
