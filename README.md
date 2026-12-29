@@ -2,7 +2,7 @@
 
 End-to-end data analytics project on **synthetic** HR and payroll data: a reproducible Python data generator, a SQL Server data warehouse (star schema, SCD Type 2), an ETL pipeline with data-quality controls, statistical analysis and Power BI dashboards.
 
-> **Status: stage 2 complete (source data generator); stage 3 complete (SQL Server warehouse and reporting layer); stage 4 in progress (4.1 data validation, 4.2 pipeline, 4.3 incremental load guards and 4.4 log files done).** Reports and analysis are planned and marked as such below. Nothing in this README describes a feature that does not exist yet.
+> **Status: stages 1-4 of 8 complete: design, source data generator, SQL Server warehouse, ETL pipeline.** Reports and analysis are planned and marked as such below. Nothing in this README describes a feature that does not exist yet.
 
 ## Project Overview
 
@@ -30,7 +30,7 @@ No central source of employment cost data, no turnover or absence monitoring, ma
 | ETL pipeline in one command: full and incremental runs, run / step / table logging, recovery after a failure, one run at a time, 32 integrity checks | **done** (stage 4.2) |
 | Incremental load guards: watermarks refuse older extracts, a completeness check refuses truncated files | **done** (stage 4.3) |
 | Log files and exit codes for every ETL command, errors never swallowed | **done** (stage 4.4) |
-| Scheduling | planned (stage 4.5) |
+| Daily run with Windows Task Scheduler, starts the database container if needed | **done** (stage 4.5) |
 | Power BI report, 7 pages, DAX measures | planned (stage 5) |
 | Statistical analysis notebook | planned (stage 6) |
 | Performance measurements, CI | planned (stages 7-8) |
@@ -71,7 +71,7 @@ Controlled defects D01-D14 (duplicates, missing values, impossible dates, negati
 - Dimensions (implemented): DimDate, DimLocation, DimDepartment, DimPosition, DimContractType, DimAbsenceType and DimEmployee (SCD Type 2 derived from the HR system's effective-dated history, ADR-014). Loads are T-SQL procedures that refuse type errors, missing values, duplicates, unresolved references and broken histories before touching the warehouse.
 - Facts (implemented): FactPayroll, FactEmployment (monthly snapshot with average FTE for partial months), FactAttendance (~1M rows), FactAbsence (events split by month), FactTermination, FactBudget. Every employee fact carries the department, position, location and contract of the employee version valid at its date (ADR-015).
 - Validation (implemented): every injected defect is rejected with its own code and matches the generator's defect log record by record; clean data give no rejections. Rules and results: [`docs/05_data_quality_rules.md`](docs/05_data_quality_rules.md).
-- Pipeline (implemented): `python -m src.etl.run` loads staging, validates, loads the warehouse and checks it. An incremental run gives the same warehouse content as a full rebuild, also after defects or a failure half way (integration tests). Design: [`docs/03_architecture.md`](docs/03_architecture.md), ADR-019.
+- Pipeline (implemented): `python -m src.etl.run` loads staging, validates, loads the warehouse and checks it. An incremental run gives the same warehouse content as a full rebuild, also after defects or a failure half way (integration tests). How it works and how to operate it: [`docs/06_etl.md`](docs/06_etl.md).
 
 ## Power BI Reports, Statistical Analysis
 
@@ -80,7 +80,7 @@ Planned (stages 5 and 6). No screenshots or results are shown before they exist.
 ## Testing
 
 ```
-pytest -v                 # 219 unit tests: generator, pipeline, validation rules, scripts, staging layout, typed views, CSV rules, load parameters, benchmark parsing, reporting layer
+pytest -v                 # 228 unit tests: generator, pipeline, scheduler script, validation rules, scripts, staging layout, typed views, CSV rules, load parameters, benchmark parsing, reporting layer
 pytest -m integration     # 110 tests against SQL Server in Docker (separate test database)
 ruff check .
 ```
@@ -112,6 +112,7 @@ python -m src.etl.setup_db                             # database, schemas, logi
 python -m src.generator.cli --profile full --clean --out data/tmp_full_clean
 python -m src.etl.run --mode full --source data/tmp_full_clean          # first load or rebuild
 python -m src.etl.run --mode incremental --source data/tmp_full_clean   # next extracts: writes only differences
+powershell -File scripts\register_etl_task.ps1 -At 06:30                # optional: daily run (Windows)
 ```
 
 Power BI Desktop: *Get data → SQL Server*, server `localhost,1433`, database `HRPayrollDW`, mode *Import*, *Database* authentication with `MSSQL_REPORT_USER` / `MSSQL_REPORT_PASSWORD`, then select the views of schema `rpt`. The container uses a self-signed certificate: when Power BI reports an encryption error, accept the unencrypted connection (local machine only) or install a trusted certificate.
@@ -121,7 +122,7 @@ Same seed, same configuration and same dependency versions give byte-identical f
 
 ## Design Decisions
 
-See [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md) (ADR-001 to ADR-021), e.g. SQL Server in Docker, hybrid ETL, one seed with an independent random stream per module, defects selected by stable hash so incremental extracts stay consistent.
+See [`docs/10_architecture_decisions.md`](docs/10_architecture_decisions.md) (ADR-001 to ADR-022), e.g. SQL Server in Docker, hybrid ETL, one seed with an independent random stream per module, defects selected by stable hash so incremental extracts stay consistent.
 
 ## Limitations
 

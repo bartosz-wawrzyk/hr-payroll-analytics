@@ -5,3 +5,4 @@
 *.py  text eol=lf
 *.yml text eol=lf
 *.pbix binary
+*.ps1 text eol=crlf

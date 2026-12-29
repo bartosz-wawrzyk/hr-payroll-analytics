@@ -238,3 +238,15 @@ Warehouse numbers were computed in Python from the clean files and `defect_log.c
 | November closed | `python -m src.etl.run --mode incremental --source data/tmp_full_clean --database HRPayrollDW_test` | inserted: DimEmployee 42, FactPayroll 2,100, FactAttendance 39,500, FactTermination 19; deleted 0; `Result: PASSED` |
 | Same result as one load | `check_facts.sql` with `-d HRPayrollDW_test` | totals of stage 3.3: gross 470,712,196.91, headcount 1,044, FTE 1,001.50 |
 | Log file | `Get-Content logs/etl_*.log -Tail 40` | the messages of the runs above with time and level; the refused run also has its traceback |
+
+## Stage 4.5 – schedule
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `228 passed, 110 deselected` (the 7 tests that start PowerShell are skipped where it is not installed) |
+| Code style | `ruff check .` | `All checks passed!` |
+| Wrapper by hand | `powershell -File scripts\run_etl.ps1` | the output of `src.etl.run`, `Result: PASSED - ... 0 written`, `finished: exit code 0` |
+| Stopped database | `docker stop hr-payroll-sqlserver`, then the command above | `container hr-payroll-sqlserver is exited/..., starting it`, then the same result |
+| Register | `powershell -File scripts\register_etl_task.ps1 -At 06:30` | `Registered: HR Payroll ETL, daily at 06:30, ...` |
+| Run by the scheduler | `Start-ScheduledTask -TaskName 'HR Payroll ETL'`, after a minute `Get-ScheduledTaskInfo -TaskName 'HR Payroll ETL'` | `LastTaskResult : 0`; new lines `started` and `finished: exit code 0` in `logs/scheduler.log` |
+| Remove (optional) | `powershell -File scripts\register_etl_task.ps1 -Unregister` | `Removed: HR Payroll ETL` |

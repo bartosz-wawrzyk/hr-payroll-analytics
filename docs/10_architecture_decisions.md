@@ -142,3 +142,9 @@ Format: context → decision → consequences. Status: **Accepted** unless noted
 - **Decision:** every ETL command appends to `logs/etl_YYYY-MM.log` (git-ignored): time, process, command, level, message, and the traceback of a failure. The console shows the same messages without tracebacks; errors go to stderr. Exit codes: 0 success, 1 failed, 2 wrong arguments, 3 another run is active, 130 interrupted.
 - **Why:** a monthly file instead of a rotating handler, because renaming an open file fails on Windows when a second process writes to it. A separate code for "busy" lets the scheduler tell a harmless overlap from a failure.
 - **Consequences:** old files are not deleted automatically. When the log file cannot be written, the command warns and continues. `setup_db` and the generator still print to the console only.
+
+## ADR-022: Scheduled run: user task and a PowerShell wrapper
+- **Context:** ADR-007 chose Windows Task Scheduler. The database runs in Docker Desktop, which starts only after the user logs on and does not start the container by itself.
+- **Decision:** the task calls `scripts/run_etl.ps1`, which starts the existing container if needed, waits until it is healthy and runs `src.etl.run --mode incremental`. The task belongs to the current user, runs with normal rights and only while the user is logged on. It runs daily, makes up a missed start and ignores a second start.
+- **Why:** a task that also runs without a logon would need a stored Windows password and would still find no Docker. The wrapper has its own exit code (4) and log, so "database not available" is distinguishable from "ETL failed".
+- **Consequences:** no run on a computer without a logged-on user; for a server, use a SQL Server service and a service account. No notification about failures: `Get-ScheduledTaskInfo` and `logs/scheduler.log` have to be looked at. The scripts work with Windows PowerShell 5.1 and are tested with stand-ins for docker and the ETL.
