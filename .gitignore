@@ -13,6 +13,7 @@ __pycache__/
 # Generated data (full profile is reproducible from the seed; only data/sample is versioned)
 data/raw/
 data/ground_truth/
+data/tmp_*/
 logs/
 
 # OS / IDE
