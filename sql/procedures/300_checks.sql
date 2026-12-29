@@ -7,6 +7,7 @@ CREATE OR ALTER PROCEDURE dwh.usp_check_dimensions
 AS
 BEGIN
     SET NOCOUNT ON;
+    DECLARE @cutoff DATE = (SELECT date_value FROM etl.load_parameter WHERE parameter_name = 'data_cutoff_date');
 
     SELECT check_name, failures
     FROM (
@@ -37,10 +38,14 @@ BEGIN
         SELECT N'only the last version is open', COUNT(*)
         FROM dwh.DimEmployee WHERE valid_to = '9999-12-31' AND is_current = 0
         UNION ALL
-        -- A terminated employee has no open version and the last version ends on the termination date
+        -- A terminated employee has no open version and the last version ends on the termination date.
+        -- Exception: the source closes the employment period one day after the last day of work, so an extract made on
+        -- that day holds the termination and a still open period. After the cutoff this affects no fact, and the next
+        -- extract closes the period.
         SELECT N'last version ends on termination date', COUNT(*)
         FROM dwh.DimEmployee
         WHERE is_current = 1 AND termination_date IS NOT NULL AND valid_to <> termination_date
+          AND NOT (valid_to = '9999-12-31' AND termination_date > ISNULL(@cutoff, '9999-12-31'))
         UNION ALL
         -- Dimension loads never map to the unknown member
         SELECT N'no employee version on unknown members', COUNT(*)

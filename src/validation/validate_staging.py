@@ -4,8 +4,8 @@
     python -m src.validation.validate_staging --database HRPayrollDW_test
 
 Run it after src.etl.load_staging and before src.etl.load_warehouse. A repeated run replaces the result of the same
-batch. Exit code 0 = PASSED, 1 = FAILED (also when the share of rejected rows exceeds quality.max_rejected_share;
-the rejections are kept then, because they explain the failure).
+batch. When the share of rejected rows exceeds quality.max_rejected_share the command fails, but the rejections are
+kept, because they explain the failure. Log file and exit codes: src/etl/command.py.
 """
 
 from __future__ import annotations
@@ -22,9 +22,10 @@ import pandas as pd
 import pyodbc
 import yaml
 
+from src.etl.command import execute_command
 from src.etl.db import connection, execute
 from src.etl.load_warehouse import PARAMETERS_FILE
-from src.etl.run_log import EtlBusyError, exclusive_run
+from src.etl.run_log import exclusive_run
 from src.etl.settings import DbSettings, SettingsError, load_settings
 from src.validation.catalogue import CALENDAR_COLUMNS, CASCADE, SCHEMA
 from src.validation.rules import ModelLimits, validate
@@ -186,19 +187,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--database", help="override MSSQL_DATABASE")
     args = parser.parse_args(argv)
-    started = time.perf_counter()
-    try:
+    def action(log: Callable[[str], None]) -> str:
+        started = time.perf_counter()
         settings = load_settings()
         if args.database:
             settings = settings.with_database(args.database)
         with exclusive_run(settings):
-            result = run_validation(settings)
-    except (SettingsError, ValidationError, EtlBusyError, pyodbc.Error) as exc:
-        print(f"Result: FAILED - {exc}", file=sys.stderr)
-        return 1
-    print(f"Result: PASSED - run_id {result.run_id}, {len(result.rejections):,} of {sum(result.rows.values()):,} rows "
-          f"rejected, {time.perf_counter() - started:.1f} s")
-    return 0
+            result = run_validation(settings, log)
+        return (f"run_id {result.run_id}, {len(result.rejections):,} of {sum(result.rows.values()):,} rows rejected, "
+                f"{time.perf_counter() - started:.1f} s")
+
+    return execute_command("validate", action, (SettingsError, ValidationError, pyodbc.Error), vars(args))
 
 
 if __name__ == "__main__":

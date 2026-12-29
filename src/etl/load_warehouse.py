@@ -24,8 +24,9 @@ from pathlib import Path
 import pyodbc
 import yaml
 
+from src.etl.command import execute_command
 from src.etl.db import connection, execute
-from src.etl.run_log import EtlBusyError, exclusive_run
+from src.etl.run_log import exclusive_run
 from src.etl.settings import REPO_ROOT, DbSettings, SettingsError, load_settings
 
 PARAMETERS_FILE = REPO_ROOT / "config" / "parameters.yml"
@@ -133,19 +134,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--step", choices=sorted(PROCEDURES), default="all")
     parser.add_argument("--cutoff", type=date.fromisoformat, help="last closed day (month end), YYYY-MM-DD")
     args = parser.parse_args(argv)
-    try:
+    def action(log: Callable[[str], None]) -> str:
         settings = load_settings()
         if args.database:
             settings = settings.with_database(args.database)
-        print(f"Loading {args.step} in {settings.database}")
+        log(f"Loading {args.step} in {settings.database}")
         started = time.perf_counter()
         with exclusive_run(settings):
-            changes = run_load(settings, args.step, args.cutoff)
-    except (SettingsError, EtlBusyError, pyodbc.Error) as exc:
-        print(f"Result: FAILED - {exc}", file=sys.stderr)
-        return 1
-    print(f"Result: PASSED - {len(changes)} tables, {time.perf_counter() - started:.1f} s")
-    return 0
+            changes = run_load(settings, args.step, args.cutoff, log)
+        return f"{len(changes)} tables, {time.perf_counter() - started:.1f} s"
+
+    return execute_command("load_warehouse", action, (SettingsError, pyodbc.Error), vars(args))
 
 
 if __name__ == "__main__":

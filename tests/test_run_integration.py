@@ -7,7 +7,7 @@ the same warehouse content as a full rebuild from the same files. Surrogate keys
 import os
 import shutil
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pyodbc
@@ -15,7 +15,7 @@ import pytest
 
 from src.etl.db import connection
 from src.etl.load_warehouse import run_load
-from src.etl.run import run_checks, run_pipeline
+from src.etl.run import ExtractError, run_checks, run_pipeline
 from src.etl.run_log import EtlBusyError, exclusive_run
 from src.etl.settings import DbSettings, load_settings
 from src.etl.setup_db import setup_database
@@ -28,6 +28,7 @@ pytestmark = pytest.mark.integration
 CFG = load_config("ci")
 CUTOFF = CFG.cutoff_date
 EARLY = date(2025, 1, 31)
+EARLY_EXTRACT = date(2025, 2, 5)  # after the payroll run: January is exported on the 3rd working day of February
 
 CONTENT = {
     "DimEmployee": """
@@ -95,7 +96,8 @@ def db() -> DbSettings:
 @pytest.fixture(scope="module")
 def sources(tmp_path_factory) -> dict[str, Path]:
     folders = {}
-    for name, through, clean in [("early", EARLY, True), ("clean", None, True), ("defects", None, False)]:
+    for name, through, clean in [("month_end", EARLY, True), ("early", EARLY_EXTRACT, True), ("clean", None, True),
+                                 ("defects", None, False)]:
         folders[name] = tmp_path_factory.mktemp(name)
         export(produce(CFG, through, clean=clean)[1], folders[name])
     return folders
@@ -183,7 +185,38 @@ def test_older_extract_is_refused_but_can_be_forced_by_a_full_run(db, sources, e
     assert content(db) == expected["clean"]
     assert query(db, "SELECT table_name, watermark_date FROM etl.watermark ORDER BY table_name;") == marks
     run(db, "full", sources["early"], EARLY)
-    assert dict(query(db, "SELECT table_name, watermark_date FROM etl.watermark;"))["attendance"] == EARLY
+    assert dict(query(db, "SELECT table_name, watermark_date FROM etl.watermark;"))["attendance"] == EARLY_EXTRACT
+
+
+def test_extract_without_the_payroll_of_the_cutoff_month_is_refused(db, sources, expected):
+    """An extract made on the last day of the month: headcount of January, but no cost."""
+    run(db, "full", sources["clean"])
+    with pytest.raises(ExtractError, match="no payroll for 2025-01"):
+        run(db, "full", sources["month_end"], EARLY)
+    assert content(db) == expected["clean"]
+    run(db, "full", sources["early"], EARLY)
+    assert query(db, "SELECT COUNT(*) FROM dwh.FactPayroll WHERE month_key = 20250101;")[0][0] > 0
+
+
+def test_leaver_of_the_extract_day_is_accepted_only_after_the_cutoff(db, sources, tmp_path):
+    """The termination is exported on the last day of work, the closed employment period one day later."""
+    tables = produce(CFG, None, clean=True)[1]
+    last_days = tables["terminations"]["termination_date"]
+    day = min(d for d in last_days if d > EARLY_EXTRACT and 10 <= d.day < 28)  # payroll of the month before is there
+    cutoff = day.replace(day=1) - timedelta(days=1)
+    exported = produce(CFG, day, clean=True)[1]
+    leaver = exported["terminations"].query("termination_date == @day")["employee_id"].iloc[0]
+    periods = exported["employment"]
+    assert periods.loc[periods["employee_id"] == leaver, "valid_to"].isna().any()  # the case is really in the data
+    export(exported, tmp_path)
+    run(db, "full", tmp_path, cutoff)  # raises CheckError when a check fails
+
+    name = "last version ends on termination date"
+    query(db, "UPDATE dwh.DimEmployee SET valid_to = '9999-12-31' WHERE employee_key = (SELECT MIN(employee_key) "
+              "FROM dwh.DimEmployee WHERE is_current = 1 AND termination_date <= ?);", cutoff)
+    assert run_checks(db)[name] == 1  # before the cutoff an open period is still an error
+    run(db, "incremental", sources["clean"])
+    assert run_checks(db)[name] == 0
 
 
 def test_future_date_does_not_become_a_watermark(db, sources, tmp_path):
@@ -205,7 +238,8 @@ def test_run_is_logged_with_steps_and_changes(db, sources):
     assert read == query(db, "SELECT SUM(rows_loaded) FROM etl.stg_load_log WHERE run_id = ?;", run_id)[0][0]
     assert rejected == query(db, "SELECT COUNT(*) FROM etl.rejected_records WHERE load_run_id = ?;", run_id)[0][0] > 0
     steps = query(db, "SELECT step_name, status FROM etl.run_step WHERE run_id = ? ORDER BY step_number;", run_id)
-    assert steps == [(s, "SUCCEEDED") for s in ("staging", "validation", "reset", "dimensions", "facts", "checks")]
+    assert steps == [(s, "SUCCEEDED") for s in ("staging", "validation", "extract check", "reset", "dimensions",
+                                               "facts", "checks")]
     written = query(db, "SELECT SUM(rows_inserted + rows_updated) FROM etl.run_table_change WHERE run_id = ?;", run_id)
     assert written[0][0] == loaded
     payroll = query(db, "SELECT rows_inserted FROM etl.run_table_change WHERE run_id = ? AND "

@@ -4,7 +4,8 @@
     python -m src.etl.run --mode incremental --source data/tmp_full_0930 --cutoff 2026-09-30
     python -m src.etl.run --mode full --source data/tmp_full_clean
 
-Steps: staging -> validation -> extract check (incremental) or reset (full) -> dimensions -> facts -> checks.
+Steps: staging -> validation -> extract check -> (reset, only --mode full) -> dimensions -> facts -> checks.
+The extract must contain the payroll of the cutoff month, which is exported in the first days of the next month.
   incremental  reconciles the warehouse with the extract: only new, changed and no longer valid rows are written.
                Refuses an extract that is older than the last one or lacks records already loaded (ADR-020).
   full         empties the facts and DimEmployee first and rebuilds them. Reports see incomplete data meanwhile.
@@ -12,7 +13,7 @@ Steps: staging -> validation -> extract check (incremental) or reset (full) -> d
 
 One row in etl.run_log per run, one in etl.run_step per step, one in etl.run_table_change per table. A failure is
 recorded with its reason and re-raised. Every step commits its own work, so the way to recover is to fix the cause
-and run the same command again: the loads are idempotent. Exit code 0 = SUCCEEDED, 1 = FAILED.
+and run the same command again: the loads are idempotent. Log file and exit codes: src/etl/command.py.
 """
 
 from __future__ import annotations
@@ -28,11 +29,11 @@ from pathlib import Path
 
 import pyodbc
 
+from src.etl.command import execute_command
 from src.etl.db import connection, execute
 from src.etl.load_staging import load_batch
 from src.etl.load_warehouse import LoadParameters, TableChange, call_procedure, read_parameters, run_load
 from src.etl.run_log import (
-    EtlBusyError,
     close_interrupted_runs,
     exclusive_run,
     finish_run,
@@ -53,6 +54,10 @@ from src.validation.validate_staging import (
 
 MODES = ("full", "incremental")
 CHECK_PROCEDURES = ("dwh.usp_check_dimensions", "dwh.usp_check_facts", "dwh.usp_check_reporting")
+
+
+class ExtractError(RuntimeError):
+    """The extract does not cover the period it is loaded for."""
 
 
 class CheckError(RuntimeError):
@@ -140,12 +145,12 @@ def last_payroll_month(settings: DbSettings) -> date | None:
         return conn.execute("SELECT MAX(pay_month) FROM stg.v_payroll;").fetchval()
 
 
-def payroll_warning(last_month: date | None, cutoff: date) -> str | None:
-    """Payroll of a month is exported in the next month. A cutoff without its payroll shows headcount at no cost."""
-    if last_month is not None and last_month >= cutoff.replace(day=1):
-        return None
-    return (f"WARNING: no payroll for {cutoff:%Y-%m}, the last closed month (cutoff {cutoff}); its cost will be "
-            "missing. Use an extract made after the payroll run or an earlier cutoff.")
+def assert_payroll_covers(last_month: date | None, cutoff: date) -> None:
+    """Without the payroll of the cutoff month the reports would show its headcount at no cost."""
+    if last_month is None or last_month < cutoff.replace(day=1):
+        found = f"the last one is {last_month:%Y-%m}" if last_month else "there is none"
+        raise ExtractError(f"no payroll for {cutoff:%Y-%m}, the month of the cutoff {cutoff} ({found}). "
+                           "Use an extract made after the payroll run, or an earlier cutoff")
 
 
 def run_checks(settings: DbSettings) -> dict[str, int]:
@@ -208,21 +213,21 @@ def _execute_steps(
             raise
         summary.rows_rejected = len(result.rejections)
         step.detail = f"{summary.rows_rejected:,} rows rejected"
-        warning = payroll_warning(last_payroll_month(settings), parameters.cutoff)
-        if warning:
-            log(f"  {warning}")
-            step.detail += f". {warning}"
 
-    # Only after the validation: a bad extract must not cost the content of the warehouse.
+    with run.step("extract check") as step:
+        if mode == "incremental":
+            compared = check_extract(settings, quality.max_missing_share)
+            gone = [f"{table} {missing:,} of {loaded:,}" for table, (loaded, missing) in compared.items() if missing]
+            step.detail = "loaded records missing in the source: " + (", ".join(gone) or "none")
+        else:
+            step.detail = "full mode, not compared with the last load"
+        assert_payroll_covers(last_payroll_month(settings), parameters.cutoff)
+
+    # Only after every check of the source: a bad extract must not cost the content of the warehouse.
     if mode == "full":
         with run.step("reset") as step:
             reset_warehouse(settings)
             step.detail = "facts and DimEmployee emptied"
-    else:
-        with run.step("extract check") as step:
-            compared = check_extract(settings, quality.max_missing_share)
-            gone = [f"{table} {missing:,} of {loaded:,}" for table, (loaded, missing) in compared.items() if missing]
-            step.detail = "loaded records missing in the source: " + (", ".join(gone) or "none")
 
     for name in ("dimensions", "facts"):
         with run.step(name) as step:
@@ -251,18 +256,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cutoff", type=date.fromisoformat, help="last closed day (month end), YYYY-MM-DD")
     parser.add_argument("--database", help="override MSSQL_DATABASE")
     args = parser.parse_args(argv)
-    started = time.perf_counter()
-    try:
+    def action(log: Callable[[str], None]) -> str:
+        started = time.perf_counter()
         settings = load_settings()
         if args.database:
             settings = settings.with_database(args.database)
-        summary = run_pipeline(settings, args.mode, args.source, args.cutoff)
-    except (SettingsError, StagingError, ValidationError, CheckError, EtlBusyError, pyodbc.Error) as exc:
-        print(f"Result: FAILED - {exc}", file=sys.stderr)
-        return 1
-    print(f"Result: PASSED - run_id {summary.run_id}, {summary.rows_read:,} rows read, {summary.rows_rejected:,} "
-          f"rejected, {summary.rows_written:,} written, {time.perf_counter() - started:.1f} s")
-    return 0
+        summary = run_pipeline(settings, args.mode, args.source, args.cutoff, log)
+        return (f"run_id {summary.run_id}, {summary.rows_read:,} rows read, {summary.rows_rejected:,} rejected, "
+                f"{summary.rows_written:,} written, {time.perf_counter() - started:.1f} s")
+
+    expected = (SettingsError, StagingError, ValidationError, ExtractError, CheckError, pyodbc.Error)
+    return execute_command("run", action, expected, vars(args))
 
 
 if __name__ == "__main__":

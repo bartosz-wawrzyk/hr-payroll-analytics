@@ -3,7 +3,7 @@
     python -m src.etl.load_staging --source data/raw/full
     python -m src.etl.load_staging --source data/sample --database HRPayrollDW_test
 
-Connects with the least-privilege ETL login. Exit code 0 = SUCCEEDED, 1 = FAILED (reason in etl.run_log).
+Connects with the least-privilege ETL login. Log file and exit codes: src/etl/command.py.
 """
 
 from __future__ import annotations
@@ -15,8 +15,9 @@ from pathlib import Path
 
 import pyodbc
 
+from src.etl.command import execute_command
 from src.etl.db import connection
-from src.etl.run_log import EtlBusyError, exclusive_run, finish_run, start_run
+from src.etl.run_log import exclusive_run, finish_run, start_run
 from src.etl.settings import DbSettings, SettingsError, load_settings
 from src.etl.staging import FileResult, StagingError, load_staging
 
@@ -58,19 +59,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", type=Path, required=True, help="directory with the source *.csv files")
     parser.add_argument("--database", help="override MSSQL_DATABASE")
     args = parser.parse_args(argv)
-    try:
+    def action(log: Callable[[str], None]) -> str:
         settings = load_settings()
         if args.database:
             settings = settings.with_database(args.database)
         with exclusive_run(settings):
-            run_id, results = run_staging_load(settings, args.source)
-    except (SettingsError, StagingError, EtlBusyError, pyodbc.Error) as exc:
-        print(f"Result: FAILED - {exc}", file=sys.stderr)
-        return 1
-    total = sum(result.rows for result in results)
-    seconds = sum(result.seconds for result in results)
-    print(f"Result: PASSED - run_id {run_id}, {len(results)} files, {total:,} rows, {seconds:.1f} s")
-    return 0
+            run_id, results = run_staging_load(settings, args.source, log)
+        total = sum(result.rows for result in results)
+        seconds = sum(result.seconds for result in results)
+        return f"run_id {run_id}, {len(results)} files, {total:,} rows, {seconds:.1f} s"
+
+    return execute_command("load_staging", action, (SettingsError, StagingError, pyodbc.Error), vars(args))
 
 
 if __name__ == "__main__":

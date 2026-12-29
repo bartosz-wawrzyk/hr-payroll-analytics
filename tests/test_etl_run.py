@@ -81,7 +81,7 @@ def test_incremental_run_records_counts_and_changes(world):
 def test_full_run_resets_after_the_validation_and_compares_nothing(world):
     go("full")
     assert world.watermarks == [7]
-    assert world.calls == ["staging", "validation", "reset", "dimensions", "facts", "checks"]
+    assert world.calls == ["staging", "validation", "reset", "dimensions", "facts", "checks"]  # nothing compared
 
 
 @pytest.mark.parametrize("mode", ["full", "incremental"])
@@ -121,13 +121,14 @@ def test_watermark_moves_only_when_the_facts_are_loaded(world, step, written):
     assert world.watermarks == written
 
 
-def test_missing_payroll_of_the_last_closed_month_is_reported(world):
-    world.last_payroll = date(2025, 5, 1)
-    lines = []
-    etl.run_pipeline(SETTINGS, "incremental", Path("data"), log=lines.append, parameters=PARAMS)
-    assert any("WARNING: no payroll for 2025-06" in line for line in lines)
-    assert etl.payroll_warning(None, date(2025, 6, 30))
-    assert etl.payroll_warning(date(2025, 6, 1), date(2025, 6, 30)) is None
+@pytest.mark.parametrize("mode", ["full", "incremental"])
+@pytest.mark.parametrize("last", [date(2025, 5, 1), None])
+def test_missing_payroll_of_the_cutoff_month_stops_the_run(world, mode, last):
+    world.last_payroll = last
+    with pytest.raises(etl.ExtractError, match="no payroll for 2025-06"):
+        go(mode)
+    assert "reset" not in world.calls and "dimensions" not in world.calls
+    assert world.steps[-1][1:] == ["extract check", False] and world.runs[0]["succeeded"] is False
 
 
 @pytest.mark.parametrize(("checks", "message"), [({"a": 0, "b": 3}, r"b \(3\)"), ({}, "none ran")])
@@ -162,14 +163,19 @@ def test_unknown_mode_is_refused_before_anything_runs(world):
     assert world.runs == [] and world.calls == []
 
 
-@pytest.mark.parametrize("error", [None, EtlBusyError("busy"), StagingError("bad file")])
-def test_exit_code(world, monkeypatch, capsys, error):
+@pytest.mark.parametrize(("error", "code", "text"), [
+    (None, 0, "Result: PASSED - run_id 7, 100 rows read, 2 rejected, 10 written"),
+    (StagingError("bad file"), 1, "Result: FAILED - bad file"),
+    (EtlBusyError("busy"), 3, "Result: NOT STARTED - busy"),
+])
+def test_exit_code_and_message(world, monkeypatch, capsys, error, code, text):
     monkeypatch.setattr(etl, "load_settings", lambda: SETTINGS)
+    monkeypatch.setattr(etl, "read_parameters", lambda cutoff: PARAMS)
     if error:
         world.fail["staging"] = error
-    assert etl.main(["--mode", "incremental", "--source", "data"]) == (1 if error else 0)
+    assert etl.main(["--mode", "incremental", "--source", "data"]) == code
     output = capsys.readouterr()
-    assert (f"FAILED - {error}" in output.err) if error else ("Result: PASSED" in output.out)
+    assert text in (output.err if error else output.out)
 
 
 def test_changes_of_one_table_are_added_up():

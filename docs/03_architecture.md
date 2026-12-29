@@ -78,7 +78,7 @@ FactBudget has no position or contract-type key. Budget measures return BLANK wh
 | Concurrency | One ETL command at a time per database (`sp_getapplock`), a second one stops with a message |
 | Checks | 32 integrity checks at the end of every run (`dwh.usp_check_*`); any failure marks the run FAILED |
 | Rejects | `etl.rejected_records`: run_id, source, row payload, rule_code, reason; written by `src/validation` (ADR-018), replaced per batch through `etl.usp_clear_rejected_records` |
-| Logging | `etl.run_log`: run_id, start, end, duration, status, rows_read/loaded/rejected, error_message; `etl.run_step`: time and result per step; `etl.run_table_change`: inserted/updated/deleted/skipped per table |
+| Logging | `etl.run_log`: run_id, start, end, duration, status, rows_read/loaded/rejected, error_message; `etl.run_step`: time and result per step; `etl.run_table_change`: inserted/updated/deleted/skipped per table; `logs/etl_YYYY-MM.log`: all messages and tracebacks, also of runs that never reached the database (ADR-021) |
 | Scheduling | Windows Task Scheduler → `python -m src.etl.run` |
 
 Dimension load order: Date, Location, Department, Position → Employee (SCD2) → facts. ContractType and AbsenceType are static reference data in the DDL.

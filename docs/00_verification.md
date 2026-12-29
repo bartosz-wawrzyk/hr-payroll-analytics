@@ -204,7 +204,7 @@ Warehouse numbers were computed in Python from the clean files and `defect_log.c
 | Integration tests | `pytest -m integration` | `100 passed` (adds 9 for the pipeline and 1 for the facts) |
 | Working database: new objects | `python -m src.etl.setup_db` (no `--recreate`) | `OK` also for `090_etl_run_steps.sql`, `050_reset_warehouse.sql`, `300_checks.sql`; `Result: PASSED` |
 | Working database: nothing to do | `python -m src.etl.run --mode incremental --source data/tmp_full_clean` | every table 0 / 0 / 0; `32 checks, 0 failures`; `Result: PASSED - ... 1,103,977 rows read, 0 rejected, 0 written` (when it holds the clean load of stage 3) |
-| Defect extract of September | `python -m src.generator.cli --profile full --extract-through 2026-09-30 --out data/tmp_full_defects_0930` | `Result: PASSED` |
+| Defect extract of September (since stage 4.4 the pipeline refuses this extract: it has no September payroll; the integration tests cover the scenario) | `python -m src.generator.cli --profile full --extract-through 2026-09-30 --out data/tmp_full_defects_0930` | `Result: PASSED` |
 | Test database | `python -m src.etl.setup_db --database HRPayrollDW_test --recreate` | `Result: PASSED` |
 | First incremental run | `python -m src.etl.run --mode incremental --source data/tmp_full_defects_0930 --cutoff 2026-09-30 --database HRPayrollDW_test` | 50,017 rejected; DimEmployee 2,675, FactPayroll 48,222, FactAttendance 922,377, FactTermination 522 inserted; checks 0 failures |
 | Second run, employee E00504 newly excluded | `python -m src.etl.run --mode incremental --source data/tmp_full_defects --database HRPayrollDW_test` | 53,084 rejected; DimEmployee inserted 59, deleted 1; dimensions step deletes 52 FactPayroll and 982 FactAttendance rows; facts step inserts 2,960 and 37,783; checks 0 failures |
@@ -220,6 +220,21 @@ Warehouse numbers were computed in Python from the clean files and `defect_log.c
 | Integration tests | `pytest -m integration` | `108 passed` (adds 8: only new and changed rows written, four truncated files, missing share, older extract, future date) |
 | New objects | `python -m src.etl.setup_db` | `OK` also for `095_etl_watermark.sql`, `040_etl_watermark.sql`, `060_assert_source_complete.sql` |
 | First guarded run sets the watermarks | `python -m src.etl.run --mode incremental --source data/tmp_full_clean` | step `extract check`: `loaded records missing in the source: none`; 0 written; `Result: PASSED` |
-| Older extract | `python -m src.etl.run --mode incremental --source data/tmp_full_0930 --cutoff 2026-09-30` | `WARNING: no payroll for 2026-09`; `Result: FAILED - ... The extract is older than the last load: absences 2026-09-30 < 2026-11-30, ...` (7 files) |
+| Older extract | `python -m src.etl.run --mode incremental --source data/tmp_full_0930 --cutoff 2026-09-30` | `Result: FAILED - ... The extract is older than the last load: absences 2026-09-30 < 2026-11-30, ...` (7 files) |
 | Truncated file | copy `data/tmp_full_clean` to `data/tmp_cut`, keep the first 900,000 data rows of its `attendance.csv`, run it with `--mode incremental` | `Result: FAILED - ... attendance 106247 of 1006247 ...` |
 | Nothing was lost | `python -m src.etl.run --mode incremental --source data/tmp_full_clean` | 0 inserted, 0 updated, 0 deleted; `Result: PASSED` |
+
+## Stage 4.4 – payroll of the cutoff month, log files, exit codes
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `219 passed, 110 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `110 passed` |
+| October extract | `python -m src.generator.cli --profile full --clean --extract-through 2026-10-05 --out data/tmp_full_1005` | `Result: PASSED` |
+| Test database | `python -m src.etl.setup_db --database HRPayrollDW_test --recreate` | `Result: PASSED` |
+| Extract without September payroll | `python -m src.etl.run --mode incremental --source data/tmp_full_0930 --cutoff 2026-09-30 --database HRPayrollDW_test` | `Result: FAILED - no payroll for 2026-09, the month of the cutoff 2026-09-30 (the last one is 2026-08) ...`; `$LASTEXITCODE` = 1 |
+| September closed | `python -m src.etl.run --mode incremental --source data/tmp_full_1005 --cutoff 2026-09-30 --database HRPayrollDW_test` | 1,064,042 rows read; inserted: DimEmployee 2,802, FactPayroll 52,372, FactAttendance 966,747 (skipped 2,863), FactTermination 540 (skipped 4); `Result: PASSED` |
+| November closed | `python -m src.etl.run --mode incremental --source data/tmp_full_clean --database HRPayrollDW_test` | inserted: DimEmployee 42, FactPayroll 2,100, FactAttendance 39,500, FactTermination 19; deleted 0; `Result: PASSED` |
+| Same result as one load | `check_facts.sql` with `-d HRPayrollDW_test` | totals of stage 3.3: gross 470,712,196.91, headcount 1,044, FTE 1,001.50 |
+| Log file | `Get-Content logs/etl_*.log -Tail 40` | the messages of the runs above with time and level; the refused run also has its traceback |
