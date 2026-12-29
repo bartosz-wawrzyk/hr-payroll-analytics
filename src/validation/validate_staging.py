@@ -24,6 +24,7 @@ import yaml
 
 from src.etl.db import connection, execute
 from src.etl.load_warehouse import PARAMETERS_FILE
+from src.etl.run_log import EtlBusyError, exclusive_run
 from src.etl.settings import DbSettings, SettingsError, load_settings
 from src.validation.catalogue import CALENDAR_COLUMNS, CASCADE, SCHEMA
 from src.validation.rules import ModelLimits, validate
@@ -52,6 +53,14 @@ class ValidationResult:
     def rejected(self) -> dict[str, int]:
         counts = self.rejections["table_name"].value_counts()
         return {table: int(counts.get(table, 0)) for table in self.rows}
+
+
+class QualityGateError(ValidationError):
+    """Too many rejected rows. Carries the result, which is already stored in etl.rejected_records."""
+
+    def __init__(self, message: str, result: ValidationResult):
+        super().__init__(message)
+        self.result = result
 
 
 def read_quality_config(path: Path = PARAMETERS_FILE) -> QualityConfig:
@@ -144,8 +153,8 @@ def check_quality_gate(result: ValidationResult, max_share: float) -> None:
         if result.rows[table] and rejected / result.rows[table] > max_share
     ]
     if over:
-        raise ValidationError(f"rejected share above {max_share:.0%}: {', '.join(over)} (run_id {result.run_id}, "
-                              f"details in etl.rejected_records)")
+        raise QualityGateError(f"rejected share above {max_share:.0%}: {', '.join(over)} (run_id {result.run_id}, "
+                               f"details in etl.rejected_records)", result)
 
 
 def run_validation(
@@ -180,8 +189,9 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings()
         if args.database:
             settings = settings.with_database(args.database)
-        result = run_validation(settings)
-    except (SettingsError, ValidationError, pyodbc.Error) as exc:
+        with exclusive_run(settings):
+            result = run_validation(settings)
+    except (SettingsError, ValidationError, EtlBusyError, pyodbc.Error) as exc:
         print(f"Result: FAILED - {exc}", file=sys.stderr)
         return 1
     print(f"Result: PASSED - run_id {result.run_id}, {len(result.rejections):,} of {sum(result.rows.values()):,} rows "

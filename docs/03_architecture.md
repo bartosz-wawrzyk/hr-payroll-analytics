@@ -70,13 +70,15 @@ FactBudget has no position or contract-type key. Budget measures return BLANK wh
 
 | Mechanism | Design |
 |-----------|--------|
-| Full load | Truncate stg + reload (all files in one transaction, ADR-010); dimensions/facts rebuilt in dependency order |
-| Incremental | Watermark per source (`etl.watermark`); load only rows newer than the watermark or with a changed hash |
-| Idempotency | MERGE on business key + unique grain constraints |
+| Full load | `src.etl.run --mode full`: staging reload (one transaction, ADR-010), validation, then `dwh.usp_reset_warehouse` empties facts and DimEmployee and they are rebuilt (ADR-019) |
+| Incremental | `--mode incremental`: the complete extract is reconciled with the warehouse; only new, changed and no longer valid rows are written. Planned (4.3): `etl.watermark` per source refuses older extracts |
+| Idempotency | DELETE / UPDATE / INSERT by business key + unique grain constraints |
 | Transactions | One transaction per target table; any failure → rollback, run marked FAILED |
-| Recovery | Re-run after failure resumes safely because loads are idempotent |
+| Recovery | Run the same command again: loads are idempotent. Runs of a killed process are marked FAILED by the next run |
+| Concurrency | One ETL command at a time per database (`sp_getapplock`), a second one stops with a message |
+| Checks | 32 integrity checks at the end of every run (`dwh.usp_check_*`); any failure marks the run FAILED |
 | Rejects | `etl.rejected_records`: run_id, source, row payload, rule_code, reason; written by `src/validation` (ADR-018), replaced per batch through `etl.usp_clear_rejected_records` |
-| Logging | `etl.run_log`: run_id, start, end, duration, status, rows_read/loaded/rejected, error_message |
+| Logging | `etl.run_log`: run_id, start, end, duration, status, rows_read/loaded/rejected, error_message; `etl.run_step`: time and result per step; `etl.run_table_change`: inserted/updated/deleted/skipped per table |
 | Scheduling | Windows Task Scheduler → `python -m src.etl.run` |
 
 Dimension load order: Date, Location, Department, Position → Employee (SCD2) → facts. ContractType and AbsenceType are static reference data in the DDL.

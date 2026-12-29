@@ -7,8 +7,9 @@
     the effective dates keeps them.
 
     On every run the procedure computes the target set of versions from staging and reconciles the dimension:
-      - DELETE  versions that are no longer in the source (only possible after a correction or a rejection);
-                once facts exist (stage 3.3) a referenced version cannot be deleted and the FK stops the load,
+      - DELETE  versions that are no longer valid (corrected, or employee excluded by the validation), together with
+                the facts that point at them, in one transaction (ADR-019). The fact loads that follow write back
+                every fact that is still valid. An employee missing from the source file is an error, not a deletion,
       - UPDATE  versions whose attributes changed: closing the open version (valid_to, is_current),
                 a retroactive correction (overwritten in place, same surrogate key), Type 1 attributes,
       - INSERT  new versions.
@@ -24,6 +25,7 @@ BEGIN
     SET XACT_ABORT ON;
     DECLARE @n INT, @row INT, @key VARCHAR(20), @msg NVARCHAR(2048),
             @deleted INT, @updated INT, @inserted INT;
+    DECLARE @fact_deletes TABLE (table_name SYSNAME NOT NULL, deleted INT NOT NULL);
 
     EXEC etl.usp_assert_no_type_errors @view_name = N'v_employment';
     EXEC etl.usp_assert_no_type_errors @view_name = N'v_employees';
@@ -168,16 +170,46 @@ BEGIN
         THROW 50104, @msg, 1;
     END;
 
+    -- The export is a complete snapshot and leavers stay in it, so an employee never disappears. Raw staging table on
+    -- purpose: rejected rows still count as delivered. Without this guard a truncated file would delete history.
+    SELECT @n = COUNT(DISTINCT t.employee_id), @key = MIN(t.employee_id)
+    FROM dwh.DimEmployee AS t
+    WHERE t.employee_key <> -1
+      AND NOT EXISTS (SELECT 1 FROM stg.employment AS s WHERE s.employee_id = t.employee_id);
+    IF @n > 0
+    BEGIN
+        SET @msg = CONCAT(N'stg.employment: ', @n, N' employees of the warehouse are missing in the source, e.g. ', @key,
+                          N'. The extract is incomplete or older than the last load.');
+        THROW 50112, @msg, 1;
+    END;
+
+    SELECT t.employee_key
+    INTO #vanished
+    FROM dwh.DimEmployee AS t
+    WHERE t.employee_key <> -1
+      AND NOT EXISTS (SELECT 1 FROM #src AS s WHERE s.employee_id = t.employee_id AND s.valid_from = t.valid_from);
+
     ---------------------------------------------------------------------------------------------------------------
     -- Reconcile the dimension with the target versions
     ---------------------------------------------------------------------------------------------------------------
     BEGIN TRY
         BEGIN TRANSACTION;
 
-        DELETE t
-        FROM dwh.DimEmployee AS t
-        WHERE t.employee_key <> -1
-          AND NOT EXISTS (SELECT 1 FROM #src AS s WHERE s.employee_id = t.employee_id AND s.valid_from = t.valid_from);
+        IF EXISTS (SELECT 1 FROM #vanished)
+        BEGIN
+            DELETE f FROM dwh.FactEmployment AS f JOIN #vanished AS v ON v.employee_key = f.employee_key;
+            INSERT INTO @fact_deletes VALUES (N'FactEmployment', @@ROWCOUNT);
+            DELETE f FROM dwh.FactPayroll AS f JOIN #vanished AS v ON v.employee_key = f.employee_key;
+            INSERT INTO @fact_deletes VALUES (N'FactPayroll', @@ROWCOUNT);
+            DELETE f FROM dwh.FactAttendance AS f JOIN #vanished AS v ON v.employee_key = f.employee_key;
+            INSERT INTO @fact_deletes VALUES (N'FactAttendance', @@ROWCOUNT);
+            DELETE f FROM dwh.FactAbsence AS f JOIN #vanished AS v ON v.employee_key = f.employee_key;
+            INSERT INTO @fact_deletes VALUES (N'FactAbsence', @@ROWCOUNT);
+            DELETE f FROM dwh.FactTermination AS f JOIN #vanished AS v ON v.employee_key = f.employee_key;
+            INSERT INTO @fact_deletes VALUES (N'FactTermination', @@ROWCOUNT);
+        END;
+
+        DELETE t FROM dwh.DimEmployee AS t JOIN #vanished AS v ON v.employee_key = t.employee_key;
         SET @deleted = @@ROWCOUNT;
 
         UPDATE t
@@ -216,6 +248,9 @@ BEGIN
         THROW;
     END CATCH;
 
-    SELECT table_name = N'DimEmployee', inserted = @inserted, updated = @updated, deleted = @deleted, skipped = 0;
+    -- Facts removed here are reported too; the fact load reports its own changes in a second row.
+    SELECT table_name = N'DimEmployee', inserted = @inserted, updated = @updated, deleted = @deleted, skipped = 0
+    UNION ALL
+    SELECT table_name, 0, 0, deleted, 0 FROM @fact_deletes WHERE deleted > 0;
 END;
 GO

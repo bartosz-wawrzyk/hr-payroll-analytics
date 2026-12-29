@@ -60,6 +60,8 @@ Rejected rows are missing from the warehouse, while the budget stays complete. W
 
 A rejected termination (D04) removes the leaver from the turnover, but not from the headcount history: the employment period still ends on the real date.
 
+An employee who was valid in an earlier load and is rejected now is removed from the warehouse together with the facts, and returns when a later extract is correct (ADR-019).
+
 ## 5. Useful queries
 
 ```sql

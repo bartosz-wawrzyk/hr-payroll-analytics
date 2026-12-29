@@ -194,3 +194,19 @@ The defect data set is loaded into the test database, so the working database ke
 | Checks and totals | `check_facts.sql` as in 3.3 with `-d HRPayrollDW_test` | 16 checks, all 0; sum of avg_fte ≈ 49,902.21; gross 442,915,511.09; employer cost 90,709,096.38; regular 7,380,316.00 h, overtime 117,969.00 h; absence 113,438 days, 872,824.00 h; 343 voluntary; headcount 1,010, FTE 969.50 |
 
 Warehouse numbers were computed in Python from the clean files and `defect_log.csv`, without using the validation code.
+
+## Stage 4.2 – pipeline
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `204 passed, 100 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `100 passed` (adds 9 for the pipeline and 1 for the facts) |
+| Working database: new objects | `python -m src.etl.setup_db` (no `--recreate`) | `OK` also for `090_etl_run_steps.sql`, `050_reset_warehouse.sql`, `300_checks.sql`; `Result: PASSED` |
+| Working database: nothing to do | `python -m src.etl.run --mode incremental --source data/tmp_full_clean` | every table 0 / 0 / 0; `32 checks, 0 failures`; `Result: PASSED - ... 1,103,977 rows read, 0 rejected, 0 written` (when it holds the clean load of stage 3) |
+| Defect extract of September | `python -m src.generator.cli --profile full --extract-through 2026-09-30 --out data/tmp_full_defects_0930` | `Result: PASSED` |
+| Test database | `python -m src.etl.setup_db --database HRPayrollDW_test --recreate` | `Result: PASSED` |
+| First incremental run | `python -m src.etl.run --mode incremental --source data/tmp_full_defects_0930 --cutoff 2026-09-30 --database HRPayrollDW_test` | 50,017 rejected; DimEmployee 2,675, FactPayroll 48,222, FactAttendance 922,377, FactTermination 522 inserted; checks 0 failures |
+| Second run, employee E00504 newly excluded | `python -m src.etl.run --mode incremental --source data/tmp_full_defects --database HRPayrollDW_test` | 53,084 rejected; DimEmployee inserted 59, deleted 1; dimensions step deletes 52 FactPayroll and 982 FactAttendance rows; facts step inserts 2,960 and 37,783; checks 0 failures |
+| Same result as one load | `check_facts.sql` with `-d HRPayrollDW_test` | the totals of stage 4.1: gross 442,915,511.09, FactAttendance 959,178, headcount 1,010 |
+| Run log | `SELECT s.run_id, l.run_type, s.step_name, s.status, s.duration_ms, s.detail FROM etl.run_step s JOIN etl.run_log l ON l.run_id = s.run_id ORDER BY s.run_id, s.step_number;` | 5 steps per run, all `SUCCEEDED` |

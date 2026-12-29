@@ -1,14 +1,14 @@
 /*
     ETL control tables. Times are UTC (SYSUTCDATETIME).
     Tables are created only when missing: they hold the history of runs and must survive a re-run of setup.
-    Rejected records and watermarks are added in stage 4.
+    rows_loaded: rows written to staging (STAGING) or inserted and updated in the warehouse (FULL, INCREMENTAL).
 */
 
 IF OBJECT_ID(N'etl.run_log', N'U') IS NULL
 CREATE TABLE etl.run_log
 (
     run_id        INT IDENTITY(1, 1) NOT NULL,
-    run_type      VARCHAR(20)     NOT NULL,              -- STAGING now; FULL / INCREMENTAL in stage 4
+    run_type      VARCHAR(20)     NOT NULL,              -- STAGING = src.etl.load_staging alone, else src.etl.run
     source_path   NVARCHAR(400)   NOT NULL,
     host_name     NVARCHAR(128)   NOT NULL CONSTRAINT DF_run_log_host DEFAULT (HOST_NAME()),
     started_at    DATETIME2(3)    NOT NULL CONSTRAINT DF_run_log_started DEFAULT (SYSUTCDATETIME()),

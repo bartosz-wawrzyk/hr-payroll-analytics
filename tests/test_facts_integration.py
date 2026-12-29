@@ -283,25 +283,45 @@ def test_absence_ending_before_start_stops_the_load(db, loaded, tmp_path):
         _reload_final(db, loaded)
 
 
-def test_version_referenced_by_facts_cannot_disappear(db, loaded):
-    """A rejected employment period whose version facts still use: the foreign key stops the dimension load."""
-    victim = query(db, """
-        SELECT TOP (1) s.source_row, s.employee_id, s.valid_from
-        FROM stg.v_employment s
-        WHERE s.valid_to IS NULL
-          AND (SELECT COUNT(*) FROM stg.v_employment o WHERE o.employee_id = s.employee_id) >= 2
-        ORDER BY s.source_row;""")[0]
-    run = scalar(db, "SELECT MAX(load_run_id) FROM stg.employment;")
-    versions = scalar(db, "SELECT COUNT(*) FROM dwh.DimEmployee;")
+def test_excluded_employee_loses_versions_and_facts_and_gets_them_back(db, loaded):
+    """ADR-019: an employee rejected as a whole is removed together with the facts, not stopped by the foreign key."""
+    employee = scalar(db, "SELECT MIN(employee_id) FROM dwh.FactAbsence;")
+    before = fact_counts(db)
+    own = {f: scalar(db, f"SELECT COUNT(*) FROM dwh.{f} WHERE employee_id = ?;", employee)
+           for f in FACTS if f != "FactBudget"}
+    assert own["FactPayroll"] and own["FactAttendance"] and own["FactAbsence"]
     try:
-        query(db, "INSERT INTO etl.rejected_records (load_run_id, table_name, source_row, rule_code, reason) "
-                  "VALUES (?, N'employment', ?, 'TEST', N'integration test');", run, victim[0])
-        with pytest.raises(pyodbc.Error, match="REFERENCE constraint"):
-            run_load(db, "all", CUTOFF, log=quiet)
-        assert scalar(db, "SELECT COUNT(*) FROM dwh.DimEmployee;") == versions  # rolled back
+        for table in ("employees", "employment", "terminations", "payroll", "attendance", "absences"):
+            query(db, f"INSERT INTO etl.rejected_records (load_run_id, table_name, source_row, rule_code, reason) "
+                      f"SELECT load_run_id, N'{table}', source_row, 'TEST', N'integration test' FROM stg.{table} "
+                      f"WHERE employee_id = ?;", employee)
+        changes = changes_by_table(run_load(db, "all", CUTOFF, log=quiet))
+        assert {f: changes[f].deleted for f in own} == own
+        assert fact_counts(db) == {f: n - own.get(f, 0) for f, n in before.items()}
     finally:
         query(db, "DELETE FROM etl.rejected_records WHERE rule_code = 'TEST';")
-    assert all((c.inserted, c.updated, c.deleted) == (0, 0, 0) for c in run_load(db, "all", CUTOFF, log=quiet))
+        changes = changes_by_table(run_load(db, "all", CUTOFF, log=quiet))
+    assert {f: changes[f].inserted for f in own} == own
+    assert fact_counts(db) == before
+
+
+def test_employee_missing_in_the_source_stops_the_load(db, loaded, tmp_path):
+    """A truncated export must not delete history: leavers stay in the source, so nobody ever disappears."""
+    broken = tmp_path / "truncated"
+    shutil.copytree(loaded["final"]["dir"], broken)
+    path = broken / "employment.csv"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    employee = lines[1].split(",")[0]
+    path.write_text("".join(line for line in lines if not line.startswith(employee + ",")), encoding="utf-8",
+                    newline="")
+    before = fact_counts(db)
+    try:
+        run_staging_load(db, broken, log=quiet)
+        with pytest.raises(pyodbc.Error, match="missing in the source"):
+            run_load(db, "all", CUTOFF, log=quiet)
+        assert fact_counts(db) == before
+    finally:
+        _reload_final(db, loaded)
 
 
 @pytest.mark.parametrize("fact", FACTS)

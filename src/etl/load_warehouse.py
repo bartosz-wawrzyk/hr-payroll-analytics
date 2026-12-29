@@ -7,7 +7,7 @@
 Before loading, the cutoff date and the employer contribution rate are written to etl.load_parameter
 (source: config/parameters.yml; --cutoff overrides the date). The procedures validate them.
 The load logic lives in T-SQL procedures (ADR-002); this module only calls them and prints their result rows.
-Run logging in etl.run_log follows in stage 4.
+This command writes no run log; the logged way to load the warehouse is src/etl/run.py.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import pyodbc
 import yaml
 
 from src.etl.db import connection, execute
+from src.etl.run_log import EtlBusyError, exclusive_run
 from src.etl.settings import REPO_ROOT, DbSettings, SettingsError, load_settings
 
 PARAMETERS_FILE = REPO_ROOT / "config" / "parameters.yml"
@@ -83,6 +84,15 @@ def call_procedure(conn: pyodbc.Connection, procedure: str) -> list[tuple]:
     return rows
 
 
+def combine_changes(rows: list[tuple]) -> list[TableChange]:
+    """One TableChange per table: facts removed by the DimEmployee load are added to those of the fact load."""
+    totals: dict[str, list[int]] = {}
+    for table, *counts in rows:
+        current = totals.setdefault(str(table), [0, 0, 0, 0])
+        totals[str(table)] = [a + int(b) for a, b in zip(current, counts)]
+    return [TableChange(table, *counts) for table, counts in totals.items()]
+
+
 def run_load(
     settings: DbSettings,
     step: str = "all",
@@ -106,7 +116,7 @@ def run_load(
         )
         log(f"  parameters: cutoff {params.cutoff}, employer rate {params.employer_rate} ({params.source})")
         rows = call_procedure(conn, PROCEDURES[step])
-    changes = [TableChange(str(t), int(i), int(u), int(d), int(s)) for t, i, u, d, s in rows]
+    changes = combine_changes(rows)
     for c in changes:
         log(f"  {c.table:<16} inserted {c.inserted:>9,}  updated {c.updated:>9,}  deleted {c.deleted:>7,}"
             f"  skipped {c.skipped:>5,}")
@@ -129,8 +139,9 @@ def main(argv: list[str] | None = None) -> int:
             settings = settings.with_database(args.database)
         print(f"Loading {args.step} in {settings.database}")
         started = time.perf_counter()
-        changes = run_load(settings, args.step, args.cutoff)
-    except (SettingsError, pyodbc.Error) as exc:
+        with exclusive_run(settings):
+            changes = run_load(settings, args.step, args.cutoff)
+    except (SettingsError, EtlBusyError, pyodbc.Error) as exc:
         print(f"Result: FAILED - {exc}", file=sys.stderr)
         return 1
     print(f"Result: PASSED - {len(changes)} tables, {time.perf_counter() - started:.1f} s")
