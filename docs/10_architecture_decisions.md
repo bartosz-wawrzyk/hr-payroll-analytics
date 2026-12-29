@@ -123,4 +123,15 @@ Format: context → decision → consequences. Status: **Accepted** unless noted
   - **Checks are procedures** (`dwh.usp_check_*`), because the ETL login cannot read `dwh`. The scripts in `sql/warehouse` call the same procedures.
 - **Why:** the content after an incremental run depends only on the extract, not on the order of earlier runs. That makes it testable: it must equal a full rebuild.
 - **Consequences:** steps commit separately. After a failure in the middle, dimensions and some facts can already be new; the run is FAILED and the same command repairs it. During a full run reports see incomplete data, so incremental is the normal mode. `etl.run_table_change` holds only completed steps. A run whose checks fail has already written its data.
-- **Not covered yet:** a truncated payroll, attendance or absence file still looks like deleted records (stage 4.3).
+- A truncated payroll, attendance or absence file is refused since ADR-020.
+
+## ADR-020: Incremental load from complete snapshots, guarded by watermarks and a completeness check
+- **Context:** the exports are complete snapshots, not deltas. Reconciling them handles corrections and deletions without extra logic, but an old or truncated file looks like a mass deletion.
+- **Decision:** keep snapshots. Before an incremental run touches the warehouse it checks the extract:
+  - `etl.watermark` holds the latest change date per file (`modified_at`, attendance: `work_date`) of the extract loaded last. A file with an older date is refused (50114). All readable rows count, also rejected ones; future dates are ignored.
+  - Records already loaded must still be in the file. More than 1 % missing per file (`quality.max_missing_share`) stops the run (50113).
+  - `--mode full` compares nothing: it is the deliberate way back to an older extract, and it resets the watermarks.
+- **Why 1 %:** measured on the generated extracts, valid pairs have at most 0.5 % of payroll keys missing (258 of 54,472, rows whose employee id arrived damaged) and none in the other files loaded as facts. Going back two months loses 3-6 % of payroll, attendance and absences.
+- **Rejected:** true delta extracts. They would need deletion markers from the source and would save only the staging and validation time (about 13 s of a 21 s run without changes on the user's laptop).
+- **Consequences:** a file cut by less than 1 % passes, and its missing records are deleted; the count is written to `etl.run_step`. A full run does not detect a truncated file. The separate commands `load_staging` and `load_warehouse` have none of these guards.
+- **Payroll of the last month:** payroll of a month is exported on the 3rd working day of the next one. An extract made on the last day of the month therefore has headcount but no cost for that month. The pipeline warns; it does not stop.

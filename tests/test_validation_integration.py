@@ -5,6 +5,7 @@ validation code.
 """
 
 import os
+from dataclasses import replace
 from decimal import Decimal
 
 import pyodbc
@@ -17,7 +18,7 @@ from src.etl.settings import REPO_ROOT, DbSettings, load_settings
 from src.etl.setup_db import setup_database
 from src.generator.cli import export, produce
 from src.generator.config import load_config
-from src.validation.validate_staging import QualityConfig, ValidationError, read_quality_config, run_validation
+from src.validation.validate_staging import ValidationError, read_quality_config, run_validation
 
 pytestmark = pytest.mark.integration
 
@@ -116,7 +117,7 @@ def test_repeated_validation_replaces_its_own_result(db, loaded):
 def test_quality_gate_stops_but_keeps_the_rejections(db, loaded):
     run_id = loaded["result"].run_id
     before = stored(db, run_id)
-    strict = QualityConfig(read_quality_config().limits, 0.0)
+    strict = replace(read_quality_config(), max_rejected_share=0.0)
     with pytest.raises(ValidationError, match="rejected share above"):
         run_validation(db, log=quiet, config=strict)
     assert stored(db, run_id) == before

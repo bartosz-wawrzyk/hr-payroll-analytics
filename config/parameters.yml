@@ -87,6 +87,7 @@ defects:
 
 quality:
   max_rejected_share: 0.10         # the ETL stops when a larger share of any source file is rejected
+  max_missing_share: 0.01          # incremental run: tolerated share of loaded records missing in the new extract
 
 # Profiles override the sections above. Select with: --profile full|ci
 profiles:

@@ -24,7 +24,8 @@ PARAMS = LoadParameters(date(2025, 6, 30), Decimal("0.2"), "test")
 @pytest.fixture
 def world(monkeypatch):
     """Replaces everything that needs the database; `calls` is the order of work, `runs`/`steps` the log tables."""
-    w = SimpleNamespace(calls=[], runs=[], steps=[], changes=[], checks={"a": 0, "b": 0}, fail={})
+    w = SimpleNamespace(calls=[], runs=[], steps=[], changes=[], watermarks=[], checks={"a": 0, "b": 0}, fail={},
+                        last_payroll=date(2025, 6, 1))
 
     def action(name, result=None):
         def call(*args, **kwargs):
@@ -55,6 +56,9 @@ def world(monkeypatch):
     monkeypatch.setattr(etl, "run_validation",
                         action("validation", SimpleNamespace(rejections=pd.DataFrame({"x": [1, 2]}))))
     monkeypatch.setattr(etl, "reset_warehouse", action("reset"))
+    monkeypatch.setattr(etl, "check_extract", action("extract check", {"payroll": (100, 1), "budget": (5, 0)}))
+    monkeypatch.setattr(etl, "set_watermarks", lambda settings, run_id: w.watermarks.append(run_id))
+    monkeypatch.setattr(etl, "last_payroll_month", lambda settings: w.last_payroll)
     monkeypatch.setattr(etl, "run_load", load)
     monkeypatch.setattr(etl, "run_checks", action("checks", lambda: w.checks))
     return w
@@ -66,16 +70,17 @@ def go(mode="incremental"):
 
 def test_incremental_run_records_counts_and_changes(world):
     summary = go()
-    assert world.calls == ["staging", "validation", "dimensions", "facts", "checks"]
+    assert world.calls == ["staging", "validation", "extract check", "dimensions", "facts", "checks"]
     assert world.steps == [[i + 1, name, True] for i, name in enumerate(world.calls)]
     assert world.runs == [{"mode": "INCREMENTAL", "succeeded": True, "rows_read": 100, "rows_rejected": 2,
                            "rows_loaded": 10}]  # 1 + 2 + 7 inserted or updated
     assert summary.changes["FactPayroll"] == TableChange("FactPayroll", 7, 0, 6, 3)
-    assert len(world.changes) == 3
+    assert len(world.changes) == 3 and world.watermarks == [7]
 
 
-def test_full_run_resets_after_the_validation(world):
+def test_full_run_resets_after_the_validation_and_compares_nothing(world):
     go("full")
+    assert world.watermarks == [7]
     assert world.calls == ["staging", "validation", "reset", "dimensions", "facts", "checks"]
 
 
@@ -99,6 +104,30 @@ def test_quality_gate_leaves_the_warehouse_untouched_and_logs_the_rejections(wor
         go("full")
     assert "reset" not in world.calls
     assert (world.runs[0]["rows_read"], world.runs[0]["rows_rejected"], world.runs[0]["rows_loaded"]) == (100, 50, None)
+
+
+def test_refused_extract_changes_nothing(world):
+    world.fail["extract check"] = pyodbc.Error("42000", "older")
+    with pytest.raises(pyodbc.Error, match="older"):
+        go()
+    assert world.calls[-1] == "extract check" and world.changes == [] and world.watermarks == []
+
+
+@pytest.mark.parametrize(("step", "written"), [("dimensions", []), ("facts", []), ("checks", [7])])
+def test_watermark_moves_only_when_the_facts_are_loaded(world, step, written):
+    world.fail[step] = pyodbc.Error("HY000", "boom")
+    with pytest.raises(pyodbc.Error):
+        go()
+    assert world.watermarks == written
+
+
+def test_missing_payroll_of_the_last_closed_month_is_reported(world):
+    world.last_payroll = date(2025, 5, 1)
+    lines = []
+    etl.run_pipeline(SETTINGS, "incremental", Path("data"), log=lines.append, parameters=PARAMS)
+    assert any("WARNING: no payroll for 2025-06" in line for line in lines)
+    assert etl.payroll_warning(None, date(2025, 6, 30))
+    assert etl.payroll_warning(date(2025, 6, 1), date(2025, 6, 30)) is None
 
 
 @pytest.mark.parametrize(("checks", "message"), [({"a": 0, "b": 3}, r"b \(3\)"), ({}, "none ran")])

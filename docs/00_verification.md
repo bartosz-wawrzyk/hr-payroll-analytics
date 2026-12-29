@@ -210,3 +210,16 @@ Warehouse numbers were computed in Python from the clean files and `defect_log.c
 | Second run, employee E00504 newly excluded | `python -m src.etl.run --mode incremental --source data/tmp_full_defects --database HRPayrollDW_test` | 53,084 rejected; DimEmployee inserted 59, deleted 1; dimensions step deletes 52 FactPayroll and 982 FactAttendance rows; facts step inserts 2,960 and 37,783; checks 0 failures |
 | Same result as one load | `check_facts.sql` with `-d HRPayrollDW_test` | the totals of stage 4.1: gross 442,915,511.09, FactAttendance 959,178, headcount 1,010 |
 | Run log | `SELECT s.run_id, l.run_type, s.step_name, s.status, s.duration_ms, s.detail FROM etl.run_step s JOIN etl.run_log l ON l.run_id = s.run_id ORDER BY s.run_id, s.step_number;` | 5 steps per run, all `SUCCEEDED` |
+
+## Stage 4.3 – incremental load guards
+
+| Check | Command | Expected |
+|-------|---------|----------|
+| Unit tests | `pytest` | `209 passed, 108 deselected` |
+| Code style | `ruff check .` | `All checks passed!` |
+| Integration tests | `pytest -m integration` | `108 passed` (adds 8: only new and changed rows written, four truncated files, missing share, older extract, future date) |
+| New objects | `python -m src.etl.setup_db` | `OK` also for `095_etl_watermark.sql`, `040_etl_watermark.sql`, `060_assert_source_complete.sql` |
+| First guarded run sets the watermarks | `python -m src.etl.run --mode incremental --source data/tmp_full_clean` | step `extract check`: `loaded records missing in the source: none`; 0 written; `Result: PASSED` |
+| Older extract | `python -m src.etl.run --mode incremental --source data/tmp_full_0930 --cutoff 2026-09-30` | `WARNING: no payroll for 2026-09`; `Result: FAILED - ... The extract is older than the last load: absences 2026-09-30 < 2026-11-30, ...` (7 files) |
+| Truncated file | copy `data/tmp_full_clean` to `data/tmp_cut`, keep the first 900,000 data rows of its `attendance.csv`, run it with `--mode incremental` | `Result: FAILED - ... attendance 106247 of 1006247 ...` |
+| Nothing was lost | `python -m src.etl.run --mode incremental --source data/tmp_full_clean` | 0 inserted, 0 updated, 0 deleted; `Result: PASSED` |

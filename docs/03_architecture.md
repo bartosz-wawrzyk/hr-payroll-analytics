@@ -71,7 +71,7 @@ FactBudget has no position or contract-type key. Budget measures return BLANK wh
 | Mechanism | Design |
 |-----------|--------|
 | Full load | `src.etl.run --mode full`: staging reload (one transaction, ADR-010), validation, then `dwh.usp_reset_warehouse` empties facts and DimEmployee and they are rebuilt (ADR-019) |
-| Incremental | `--mode incremental`: the complete extract is reconciled with the warehouse; only new, changed and no longer valid rows are written. Planned (4.3): `etl.watermark` per source refuses older extracts |
+| Incremental | `--mode incremental`: the complete extract is reconciled with the warehouse; only new, changed and no longer valid rows are written. `etl.watermark` per source refuses older extracts, `dwh.usp_assert_source_complete` refuses truncated files (ADR-020) |
 | Idempotency | DELETE / UPDATE / INSERT by business key + unique grain constraints |
 | Transactions | One transaction per target table; any failure → rollback, run marked FAILED |
 | Recovery | Run the same command again: loads are idempotent. Runs of a killed process are marked FAILED by the next run |

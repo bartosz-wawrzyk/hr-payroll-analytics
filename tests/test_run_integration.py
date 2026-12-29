@@ -5,6 +5,8 @@ the same warehouse content as a full rebuild from the same files. Surrogate keys
 """
 
 import os
+import shutil
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -19,7 +21,7 @@ from src.etl.settings import DbSettings, load_settings
 from src.etl.setup_db import setup_database
 from src.generator.cli import export, produce
 from src.generator.config import load_config
-from src.validation.validate_staging import QualityConfig, QualityGateError, read_quality_config
+from src.validation.validate_staging import QualityGateError, read_quality_config
 
 pytestmark = pytest.mark.integration
 
@@ -128,6 +130,74 @@ def test_employees_excluded_later_lose_their_facts_and_get_them_back(db, sources
     assert content(db) == expected["clean"]
 
 
+def test_only_new_and_changed_rows_are_written(db, sources):
+    """The timestamps of the rows, not only the counters: everything else keeps the time of the first load."""
+    run(db, "full", sources["early"], EARLY)
+    keys = {"FactPayroll": "month_key", "FactAttendance": "date_key"}
+    sql = "SELECT {}, employee_id, dw_updated_at FROM dwh.{};"
+    before = {t: {row[:2]: row[2] for row in query(db, sql.format(k, t))} for t, k in keys.items()}
+    summary = run(db, "incremental", sources["clean"])
+    for table, key in keys.items():
+        after = {row[:2]: row[2] for row in query(db, sql.format(key, table))}
+        touched = sum(1 for k, stamp in before[table].items() if after[k] != stamp)
+        change = summary.changes[table]
+        assert (change.inserted, change.updated) == (len(after) - len(before[table]), touched)
+        assert 0 < change.inserted and touched < len(before[table])
+
+
+def cut(source: Path, target: Path, table: str, keep: float) -> Path:
+    """Copy of an extract whose `table` ends after the given share of its rows."""
+    shutil.copytree(source, target)
+    path = target / f"{table}.csv"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text("".join(lines[: 1 + int((len(lines) - 1) * keep)]), encoding="utf-8", newline="")
+    return target
+
+
+@pytest.mark.parametrize("table", ["payroll", "attendance", "absences", "budget"])
+def test_truncated_file_is_refused(db, sources, expected, tmp_path, table):
+    run(db, "full", sources["clean"])
+    # Either guard may fire: a cut can also remove the latest change date.
+    with pytest.raises(pyodbc.Error, match="incomplete|older than the last load"):
+        run(db, "incremental", cut(sources["clean"], tmp_path / "cut", table, 0.95))
+    assert content(db) == expected["clean"]
+
+
+def test_missing_records_are_counted_against_the_limit(db, sources, tmp_path):
+    """The guard itself, without the watermark: 10 % of the budget rows gone."""
+    run(db, "full", sources["clean"])
+    broken = cut(sources["clean"], tmp_path / "cut", "budget", 0.9)
+    with pytest.raises(pyodbc.Error, match=r"budget \d+ of \d+"):
+        run(db, "incremental", broken)
+    tolerant = replace(read_quality_config(), max_missing_share=0.2)
+    assert run(db, "incremental", broken, quality=tolerant).changes["FactBudget"].deleted > 0
+
+
+def test_older_extract_is_refused_but_can_be_forced_by_a_full_run(db, sources, expected):
+    run(db, "full", sources["clean"])
+    marks = query(db, "SELECT table_name, watermark_date FROM etl.watermark ORDER BY table_name;")
+    assert len(marks) == 10
+    # The later cutoff on purpose: the cutoff guard 50107 must not be what stops the run.
+    with pytest.raises(pyodbc.Error, match="older than the last load"):
+        run(db, "incremental", sources["early"])
+    assert content(db) == expected["clean"]
+    assert query(db, "SELECT table_name, watermark_date FROM etl.watermark ORDER BY table_name;") == marks
+    run(db, "full", sources["early"], EARLY)
+    assert dict(query(db, "SELECT table_name, watermark_date FROM etl.watermark;"))["attendance"] == EARLY
+
+
+def test_future_date_does_not_become_a_watermark(db, sources, tmp_path):
+    broken = tmp_path / "future"
+    shutil.copytree(sources["clean"], broken)
+    path = broken / "positions.csv"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    lines[1] = lines[1].rsplit(",", 1)[0] + ",2098-01-01"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
+    run(db, "full", broken)
+    assert query(db, "SELECT COUNT(*) FROM etl.watermark WHERE watermark_date > SYSUTCDATETIME();") == [(0,)]
+    run(db, "incremental", sources["clean"])
+
+
 def test_run_is_logged_with_steps_and_changes(db, sources):
     summary = run(db, "full", sources["defects"])
     run_id, run_type, status, read, loaded, rejected, error = last_run(db)
@@ -164,7 +234,7 @@ def test_failure_half_way_is_recorded_and_the_next_run_recovers(db, sources, exp
 def test_quality_gate_keeps_the_warehouse_even_in_full_mode(db, sources, expected):
     run(db, "full", sources["clean"])
     with pytest.raises(QualityGateError):
-        run(db, "full", sources["defects"], quality=QualityConfig(read_quality_config().limits, 0.0))
+        run(db, "full", sources["defects"], quality=replace(read_quality_config(), max_rejected_share=0.0))
     assert content(db) == expected["clean"]
     assert last_run(db)[2] == "FAILED" and last_run(db)[5] > 0
 

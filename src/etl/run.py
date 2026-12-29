@@ -4,9 +4,11 @@
     python -m src.etl.run --mode incremental --source data/tmp_full_0930 --cutoff 2026-09-30
     python -m src.etl.run --mode full --source data/tmp_full_clean
 
-Steps: staging -> validation -> (reset, only --mode full) -> dimensions -> facts -> checks.
+Steps: staging -> validation -> extract check (incremental) or reset (full) -> dimensions -> facts -> checks.
   incremental  reconciles the warehouse with the extract: only new, changed and no longer valid rows are written.
+               Refuses an extract that is older than the last one or lacks records already loaded (ADR-020).
   full         empties the facts and DimEmployee first and rebuilds them. Reports see incomplete data meanwhile.
+               Compares nothing with the last load: the way to go back to an older extract on purpose.
 
 One row in etl.run_log per run, one in etl.run_step per step, one in etl.run_table_change per table. A failure is
 recorded with its reason and re-raised. Every step commits its own work, so the way to recover is to fix the cause
@@ -26,7 +28,7 @@ from pathlib import Path
 
 import pyodbc
 
-from src.etl.db import connection
+from src.etl.db import connection, execute
 from src.etl.load_staging import load_batch
 from src.etl.load_warehouse import LoadParameters, TableChange, call_procedure, read_parameters, run_load
 from src.etl.run_log import (
@@ -41,7 +43,13 @@ from src.etl.run_log import (
 )
 from src.etl.settings import DbSettings, SettingsError, load_settings
 from src.etl.staging import StagingError
-from src.validation.validate_staging import QualityConfig, QualityGateError, ValidationError, run_validation
+from src.validation.validate_staging import (
+    QualityConfig,
+    QualityGateError,
+    ValidationError,
+    read_quality_config,
+    run_validation,
+)
 
 MODES = ("full", "incremental")
 CHECK_PROCEDURES = ("dwh.usp_check_dimensions", "dwh.usp_check_facts", "dwh.usp_check_reporting")
@@ -114,6 +122,32 @@ def reset_warehouse(settings: DbSettings) -> None:
         call_procedure(conn, "dwh.usp_reset_warehouse")
 
 
+def check_extract(settings: DbSettings, max_missing_share: float) -> dict[str, tuple[int, int]]:
+    """Refuse an older or truncated extract. {source file: (records loaded before, of these missing now)}."""
+    with connection(settings, autocommit=True) as conn:
+        execute(conn, "EXEC etl.usp_assert_extract_not_older;")
+        rows = call_procedure(conn, "dwh.usp_assert_source_complete", max_missing_share)
+    return {str(table): (int(loaded), int(missing)) for table, loaded, missing in rows}
+
+
+def set_watermarks(settings: DbSettings, run_id: int) -> None:
+    with connection(settings, autocommit=True) as conn:
+        execute(conn, "EXEC etl.usp_set_watermarks @run_id = ?;", run_id)
+
+
+def last_payroll_month(settings: DbSettings) -> date | None:
+    with connection(settings, autocommit=True) as conn:
+        return conn.execute("SELECT MAX(pay_month) FROM stg.v_payroll;").fetchval()
+
+
+def payroll_warning(last_month: date | None, cutoff: date) -> str | None:
+    """Payroll of a month is exported in the next month. A cutoff without its payroll shows headcount at no cost."""
+    if last_month is not None and last_month >= cutoff.replace(day=1):
+        return None
+    return (f"WARNING: no payroll for {cutoff:%Y-%m}, the last closed month (cutoff {cutoff}); its cost will be "
+            "missing. Use an extract made after the payroll run or an earlier cutoff.")
+
+
 def run_checks(settings: DbSettings) -> dict[str, int]:
     """{check name: failures} of every integrity check."""
     with connection(settings, autocommit=True) as conn:
@@ -142,7 +176,8 @@ def run_pipeline(
         summary = run.summary
         log(f"run_id {summary.run_id}: {mode} load of {source} into {settings.database}")
         try:
-            _execute_steps(run, settings, mode, source, parameters or read_parameters(cutoff), quality)
+            _execute_steps(run, settings, mode, source, parameters or read_parameters(cutoff),
+                           quality or read_quality_config())
         except BaseException as exc:  # also Ctrl+C: a run must never stay RUNNING
             run.try_to_log(finish_run, summary.run_id, succeeded=False, rows_read=summary.rows_read,
                            rows_loaded=summary.rows_written, rows_rejected=summary.rows_rejected,
@@ -156,7 +191,7 @@ def run_pipeline(
 
 def _execute_steps(
     run: _Run, settings: DbSettings, mode: str, source: Path, parameters: LoadParameters,
-    quality: QualityConfig | None,
+    quality: QualityConfig,
 ) -> None:
     summary, log = run.summary, run.log
 
@@ -173,12 +208,21 @@ def _execute_steps(
             raise
         summary.rows_rejected = len(result.rejections)
         step.detail = f"{summary.rows_rejected:,} rows rejected"
+        warning = payroll_warning(last_payroll_month(settings), parameters.cutoff)
+        if warning:
+            log(f"  {warning}")
+            step.detail += f". {warning}"
 
     # Only after the validation: a bad extract must not cost the content of the warehouse.
     if mode == "full":
         with run.step("reset") as step:
             reset_warehouse(settings)
             step.detail = "facts and DimEmployee emptied"
+    else:
+        with run.step("extract check") as step:
+            compared = check_extract(settings, quality.max_missing_share)
+            gone = [f"{table} {missing:,} of {loaded:,}" for table, (loaded, missing) in compared.items() if missing]
+            step.detail = "loaded records missing in the source: " + (", ".join(gone) or "none")
 
     for name in ("dimensions", "facts"):
         with run.step(name) as step:
@@ -189,6 +233,8 @@ def _execute_steps(
                                     change.deleted, change.skipped)
             step.detail = (f"{sum(c.inserted for c in changes):,} inserted, {sum(c.updated for c in changes):,} "
                            f"updated, {sum(c.deleted for c in changes):,} deleted")
+            if name == "facts":  # the warehouse now holds this extract, whatever the checks say
+                set_watermarks(settings, summary.run_id)
 
     with run.step("checks") as step:
         checks = run_checks(settings)

@@ -41,6 +41,7 @@ class ValidationError(RuntimeError):
 class QualityConfig:
     limits: ModelLimits
     max_rejected_share: float
+    max_missing_share: float
 
 
 @dataclass(frozen=True)
@@ -72,12 +73,13 @@ def read_quality_config(path: Path = PARAMETERS_FILE) -> QualityConfig:
             max_overtime=float(config["payroll"]["max_daily_overtime_hours"]),
             fte_values=frozenset(float(v) for v in config["workforce"]["fte_values"]),
         )
-        share = float(config["quality"]["max_rejected_share"])
+        shares = {name: float(config["quality"][name]) for name in ("max_rejected_share", "max_missing_share")}
     except (KeyError, TypeError, ValueError) as exc:
         raise SettingsError(f"{path.name}: missing or invalid validation parameter ({exc})") from exc
-    if not 0 <= share <= 1:
-        raise SettingsError(f"{path.name}: quality.max_rejected_share must be between 0 and 1")
-    return QualityConfig(limits, share)
+    for name, share in shares.items():
+        if not 0 <= share <= 1:
+            raise SettingsError(f"{path.name}: quality.{name} must be between 0 and 1")
+    return QualityConfig(limits, **shares)
 
 
 def current_batch(conn: pyodbc.Connection) -> int:

@@ -68,12 +68,12 @@ def read_parameters(cutoff: date | None = None, path: Path = PARAMETERS_FILE) ->
     return LoadParameters(cutoff or file_cutoff, rate, source)
 
 
-def call_procedure(conn: pyodbc.Connection, procedure: str) -> list[tuple]:
-    """EXEC `procedure` and return the rows of every result set it produced (nested procedures included)."""
+def call_procedure(conn: pyodbc.Connection, procedure: str, *params: object) -> list[tuple]:
+    """EXEC `procedure` with positional parameters. Returns the rows of every result set, nested procedures included."""
     cursor = conn.cursor()
     rows: list[tuple] = []
     try:
-        cursor.execute(f"EXEC {procedure};")
+        cursor.execute(f"EXEC {procedure} {', '.join('?' * len(params))};", *params)
         while True:
             if cursor.description is not None:
                 rows.extend(tuple(row) for row in cursor.fetchall())
